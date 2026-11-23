@@ -385,8 +385,8 @@ export interface SettingsSnapshot {
   /** Personal-only: slots that use battery cells. Empty = every slot. */
   floatBarBatterySlots: string[];
   /**
-   * Personal-only: remaining-quota percent below which battery cells fall back
-   * to a percentage number. `-1` disables the fallback (default).
+   * Personal-only: battery cells show a number at or below this remaining-quota
+   * percentage. `-1` disables the fallback (default).
    */
   floatBarBatteryLowPercent?: number;
   /** Personal-only: tint Float Bar reset countdowns with the pace bucket color. */

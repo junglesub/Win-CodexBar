@@ -1745,6 +1745,26 @@ describe("FloatBar", () => {
   });
 
   describe("floatBarBatteryStyle", () => {
+    it("switches to a red percentage at the configured remaining threshold", async () => {
+      const overrides = {
+        floatBarBatteryStyle: true,
+        floatBarBatteryLowPercent: 10,
+        floatBarShowRemaining: true,
+      };
+      tauriMocks.getCachedProviders.mockResolvedValue([
+        snapshot("codex", "Codex", 90),
+        snapshot("claude", "Claude", 89),
+      ]);
+      tauriMocks.getSettingsSnapshot.mockResolvedValue(settings(overrides));
+
+      renderFloatBar(bootstrap(overrides));
+
+      expect((await screen.findByText("10%")).closest(".floatbar__metric")).toHaveClass(
+        "floatbar__metric--crit",
+      );
+      expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "11");
+    });
+
     it("renders percentage numbers when battery style is OFF", async () => {
       tauriMocks.getCachedProviders.mockResolvedValue([
         snapshot("codex", "Codex", 25),

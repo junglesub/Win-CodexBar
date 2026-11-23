@@ -51,7 +51,7 @@ order:
   remain available on hover, and exhausted or error slots keep their existing
   display. Battery cells always show remaining quota, while the companion
   "Show remaining" toggle (`float_bar_show_remaining`) only flips percentage
-  text and its accessible detail. When remaining quota drops below
+  text and its accessible detail. When remaining quota is at or below
   `float_bar_battery_low_percent`, a battery cell falls back to a percentage
   number ("Show percent when low", right under the battery slots). `-1`
   (default) disables the fallback and always renders battery cells.

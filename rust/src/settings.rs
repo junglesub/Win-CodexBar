@@ -540,7 +540,7 @@ pub struct Settings {
     #[serde(default)]
     pub float_bar_battery_slots: Vec<String>,
 
-    /// Remaining-quota percent below which battery cells fall back to a
+    /// Remaining-quota percent at or below which battery cells fall back to a
     /// percentage number. `-1` disables the fallback (always render battery
     /// cells). Otherwise clamped to `0..=100`.
     #[serde(default = "default_float_bar_battery_low_percent")]

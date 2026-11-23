@@ -472,7 +472,7 @@ function UsageMetric({
     batteryLowPercent != null &&
     batteryLowPercent >= 0 &&
     batteryValue != null &&
-    batteryValue < batteryLowPercent;
+    batteryValue <= batteryLowPercent;
   const isBattery =
     batteryEnabled && batteryValue != null && !providerError && !hidePercent && !lowRemaining;
   const percentText =

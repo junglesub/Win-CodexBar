@@ -146,6 +146,19 @@ Both background keys fall back to their defaults when absent from an existing
 are normalized/clamped server-side. Reset in Settings writes both defaults
 (`#FFFFFF`, `8`) in a single patch.
 
+## Floating Bar battery display
+
+With battery style enabled, `float_bar_battery_low_percent` switches eligible
+slots from a battery to a number when the unrounded remaining quota is at or
+below the configured percentage. The default (`-1`) disables this switch. The
+number is rounded and follows the used/remaining display setting.
+
+The battery fill and the percentage text use the same warning colors. With the
+default usage thresholds (`70%` high, `90%` critical), amber starts at `30%`
+remaining and red starts at `10%` remaining, including both boundaries. With a
+battery cutoff of `10` and “Show remaining” enabled, exactly `10%` remaining
+shows a red `10%`.
+
 ## Floating Bar exhausted display (settings.json)
 
 When `float_bar_hide_percent_when_exhausted` is `true` (default `false`), an
