@@ -271,7 +271,7 @@ Local implementation: `apps/desktop-tauri/src/floatbar/FloatBar.tsx` only. Share
 
 ### 3. Fork identity and updater (`identity-updater`)
 
-Canonical repo `junglesub/Win-CodexBar`, site `https://junglesub.github.io/Win-CodexBar/`. Keep `steipete/CodexBar` credit, `nesszer/Win-CodexBar` as upstream-sync source, `Finesssee.Win-CodexBar` as Winget ID.
+Canonical repo `junglesub/Win-CodexBar`, site `https://junglesub.github.io/Win-CodexBar/`. Keep `steipete/CodexBar` credit, `nesszer/Win-CodexBar` as read-only upstream-sync source, `Finesssee.Win-CodexBar` as Winget ID. Keep `scripts/gh-safe.sh` bound to `junglesub/Win-CodexBar` with repository-scoped `gh api` validation.
 
 Release builds embed their commit SHA and compare it with the
 `junglesub/Win-CodexBar` `personal-latest` tag. Startup and manual checks,

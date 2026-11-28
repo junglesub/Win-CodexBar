@@ -72,6 +72,9 @@ nul
 !/docs/adr/
 /docs/adr/*
 !/docs/adr/*.md
+!/docs/personal/
+/docs/personal/*
+!/docs/personal/commits-after-main.md
 /scripts/*
 !/scripts/win-config-tools/
 /scripts/win-config-tools/**/__pycache__/

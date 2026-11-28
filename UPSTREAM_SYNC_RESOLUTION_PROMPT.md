@@ -54,37 +54,13 @@ Treat deletions on `personal` as deliberate product decisions, not as missing up
 
 ## Personal Policies That Must Be Preserved
 
-- Frontend toolchain: follow the `main` pins. After the 2026-09-18 sync that is Node.js 24.18.0 and `pnpm@11.25.0` (from `apps/desktop-tauri/package.json`); pnpm 11 requires Node `>=22.13`, so the previous Node 20 gate is no longer viable. Keep upstream dependency and lockfile updates.
-- Release scripts and CI: **`personal` always wins** for scripts
-  (`scripts/**`) and CI configuration (`.github/**`, release/delivery
-  workflows, `docs/release/**`). The personal branch is never merged back into
-  `main`/upstream, so there is no need to track upstream release-script
-  refactors; take upstream script changes only when they also matter for the
-  personal gate (e.g. shared lint/test steps in `scripts/local-check.ps1`).
-  Confirmed by the developer on 2026-09-23. Historical note: the 2026-09-18
-  sync took upstream for `scripts/release-pipeline.tests.ps1`; that decision is
-  reversed — the file follows `personal-release.yml` again. Dependency/toolchain
-  pins (`package.json`, lockfiles) still follow `main`.
-- Antigravity provider internals: follow `main` (`rust/src/providers/antigravity/mod.rs` + `quota_summary.rs` + `tests.rs`). The personal summary-first parser was dropped on 2026-09-18 because `main` also surfaces the Gemini 5h/weekly buckets. Float Bar slot rules stay personal and are unchanged by this.
-- Grok provider internals: follow `main` (`rust/src/providers/grok/{billing,mod,tests}.rs`). The personal `Weekly` metadata fallback label was dropped on 2026-09-18; `main` derives cadence from the full billing cycle and keeps `Credits` as the metadata fallback.
-- Float Bar: three used-percentage slots, per-metric colors, countdowns, and `modelSpecific` as fallback only.
-- Float Bar settings: `provider_metrics` notifications and independent background color and opacity.
-- Antigravity: `main`'s quota-summary mapping (Gemini 5h + weekly buckets with the legacy `GetUserStatus` fallback).
-- Updater: keep the active fork-specific update channel. Release builds embed
-  their source commit SHA and compare it with the
-  `junglesub/Win-CodexBar` `personal-latest` tag. Preserve startup and manual
-  checks, tray/pop-out banners, optional auto-download, and install-on-quit.
-  Local development builds without an embedded SHA must skip update checks.
-- Keep `junglesub` as the current repository identity and `nesszer` as the upstream sync source.
-- Keep `personal-release.yml`, `upstream-sync.yml`, and `install-personal.ps1`.
-- Keep `.github/workflows/pr-check.yml` as the automatic GitHub-hosted
-  `windows-2025` gate for PRs targeting `personal`, using Node.js 24.18.0 and
-  the pnpm version pinned by `apps/desktop-tauri/package.json`, unless the developer explicitly chooses another CI policy.
-- Do not replace personal release delivery with the upstream CircleCI publisher.
-- Keep `scripts/gh-safe.sh` bound to `junglesub/Win-CodexBar` for normal
-  mutations. `nesszer/Win-CodexBar` is a read-only sync source, not the
-  personal mutation target. Preserve repository-scoped `gh api` validation.
-- Ask the developer about policy collisions such as `.github/workflows/pr-check.yml`.
+**Single source of truth:** `docs/personal/commits-after-main.md` (the **Concept snapshot** and latest **Sync resolution record** sections) owns every active per-feature, per-provider, CI/scripts, toolchain, updater, and fork-identity policy for `personal`. Do not duplicate per-feature rules here.
+
+When resolving a sync PR:
+
+- Read `docs/personal/commits-after-main.md` first and preserve every active `personal` rule recorded there (including Antigravity remote OAuth disablement, Float Bar rules, fork identity/updater, `gh-safe.sh` binding, and personal CI/scripts).
+- When a new personal-branch policy or collision decision is made, record it in `docs/personal/commits-after-main.md` only.
+- Ask the developer whenever an upstream change creates an ambiguous policy collision (such as `.github/workflows/pr-check.yml`) or contradicts a recorded rule.
 
 ## Decision Gate
 
