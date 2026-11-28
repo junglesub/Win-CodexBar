@@ -450,6 +450,11 @@ impl AntigravityProvider {
                     {
                         legacy_status::apply_user_identity(&mut snapshot, &identity);
                     }
+                    tracing::info!(
+                        source = AntigravityStrategyId::Local.as_str(),
+                        endpoint = "RetrieveUserQuotaSummary",
+                        "Antigravity usage fetched"
+                    );
                     return Ok(Self::fetch_result(snapshot, AntigravityStrategyId::Local));
                 }
                 Err(error) => tracing::debug!(
@@ -474,7 +479,49 @@ impl AntigravityProvider {
         .await?;
         let response: UserStatusResponse = serde_json::from_slice(&bytes)
             .map_err(|e| ProviderError::Parse(format!("Failed to parse response: {e}")))?;
+        Self::resolve_legacy_status_or_cli(response, || self.try_print_usage_fallback()).await
+    }
+
+    /// Upgrade an incomplete legacy `GetUserStatus` payload (e.g. 3P-only
+    /// Claude/GPT at 100% with Gemini omitted) via the official `agy -p /usage`
+    /// report while keeping the IDE's user identity/plan.
+    async fn resolve_legacy_status_or_cli<F, Fut>(
+        response: UserStatusResponse,
+        cli_fallback: F,
+    ) -> Result<ProviderFetchResult, LiveFailure>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<Option<ProviderFetchResult>, LiveFailure>>,
+    {
+        if !legacy_status::has_gemini_quota(&response) {
+            tracing::debug!(
+                "Antigravity local GetUserStatus omitted Gemini models; trying structured CLI usage report"
+            );
+            match cli_fallback().await {
+                Ok(Some(mut cli_result)) => {
+                    legacy_status::apply_user_identity(&mut cli_result.usage, &response);
+                    tracing::info!(
+                        source = %cli_result.source_label,
+                        endpoint = "agy -p /usage",
+                        "Antigravity usage fetched"
+                    );
+                    return Ok(cli_result);
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::debug!(
+                        %error,
+                        "Antigravity structured CLI upgrade failed; keeping local GetUserStatus"
+                    );
+                }
+            }
+        }
         let usage = legacy_status::parse_user_status(response)?;
+        tracing::info!(
+            source = AntigravityStrategyId::Local.as_str(),
+            endpoint = "GetUserStatus",
+            "Antigravity usage fetched"
+        );
         Ok(Self::fetch_result(usage, AntigravityStrategyId::Local))
     }
 

@@ -292,6 +292,29 @@ pub(super) fn apply_user_identity(snapshot: &mut UsageSnapshot, response: &UserS
     snapshot.login_method = resolve_plan_name(status);
 }
 
+/// True when `GetUserStatus` includes at least one non-noisy Gemini model quota.
+/// Newer Antigravity IDE builds drop Gemini models from `GetUserStatus` (leaving
+/// only 3P Claude/GPT models at 100%) while returning 404 on `RetrieveUserQuotaSummary`.
+pub(super) fn has_gemini_quota(response: &UserStatusResponse) -> bool {
+    response
+        .user_status
+        .as_ref()
+        .and_then(|status| status.cascade_model_config_data.as_ref())
+        .and_then(|data| data.client_model_configs.as_ref())
+        .is_some_and(|configs| {
+            configs.iter().any(|config| {
+                let label = model_label(config);
+                config.quota_info.is_some()
+                    && !is_noisy_summary_model(label)
+                    && (label.to_ascii_lowercase().contains("gemini")
+                        || matches!(
+                            classify_model(label),
+                            ModelFamily::GeminiPro | ModelFamily::GeminiFlash
+                        ))
+            })
+        })
+}
+
 pub(super) fn parse_user_status(
     response: UserStatusResponse,
 ) -> Result<UsageSnapshot, ProviderError> {

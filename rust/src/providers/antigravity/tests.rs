@@ -912,3 +912,64 @@ fn plan_name_fallback_skips_blank_names() {
         assert_eq!(resolve_plan_name(&status).as_deref(), Some(plan));
     }
 }
+
+#[tokio::test]
+async fn legacy_status_without_gemini_upgrades_to_structured_cli_with_identity() {
+    let response: UserStatusResponse = serde_json::from_value(serde_json::json!({
+        "userStatus": {
+            "email": "user@example.com",
+            "userTier": {"name": "Google AI Pro"},
+            "cascadeModelConfigData": {
+                "clientModelConfigs": [
+                    {"label": "Claude Opus 5.5 (High)", "quotaInfo": {"remainingFraction": 1.0}},
+                    {"label": "GPT-OSS 120B (Medium)", "quotaInfo": {"remainingFraction": 1.0}}
+                ]
+            }
+        }
+    }))
+    .unwrap();
+
+    let result = AntigravityProvider::resolve_legacy_status_or_cli(response, || async {
+        Ok(Some(structured_cli_result()))
+    })
+    .await
+    .expect("structured CLI upgrade should succeed");
+
+    assert_eq!(result.source_label, "cli");
+    assert_eq!(result.usage.primary_label.as_deref(), Some("Gemini 5h"));
+    assert_eq!(result.usage.primary.used_percent, 40.0);
+    assert_eq!(
+        result.usage.account_email.as_deref(),
+        Some("user@example.com")
+    );
+    assert_eq!(result.usage.login_method.as_deref(), Some("Google AI Pro"));
+}
+
+#[tokio::test]
+async fn legacy_status_with_gemini_stays_local_without_calling_cli() {
+    let response = make_response(vec![("Claude Sonnet 5.5", 1.0), ("Gemini 4 Neon", 0.7)]);
+    let cli_called = Arc::new(AtomicBool::new(false));
+    let marker = Arc::clone(&cli_called);
+
+    let result = AntigravityProvider::resolve_legacy_status_or_cli(response, move || async move {
+        marker.store(true, Ordering::SeqCst);
+        Ok(Some(structured_cli_result()))
+    })
+    .await
+    .expect("complete legacy status should stay local");
+
+    assert_eq!(result.source_label, "local");
+    assert!(!cli_called.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn legacy_status_without_gemini_keeps_local_when_cli_unavailable() {
+    let response = make_response(vec![("Claude Opus 5.5 (High)", 1.0)]);
+
+    let result = AntigravityProvider::resolve_legacy_status_or_cli(response, || async { Ok(None) })
+        .await
+        .expect("missing CLI should keep legacy local snapshot");
+
+    assert_eq!(result.source_label, "local");
+    assert_eq!(result.usage.primary.used_percent, 0.0);
+}
