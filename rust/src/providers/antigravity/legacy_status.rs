@@ -344,6 +344,7 @@ pub(super) fn parse_user_status(
 
 /// One Cloud Code model quota from the remote OAuth `fetchAvailableModels` or
 /// `retrieveUserQuota` responses.
+#[cfg(test)]
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct RemoteModelQuota {
     pub(super) label: String,
@@ -354,6 +355,7 @@ pub(super) struct RemoteModelQuota {
 
 /// Map remote model quotas through the same slot selection as the local
 /// `GetUserStatus` model list, so both sources render identically.
+#[cfg(test)]
 pub(super) fn snapshot_from_model_quotas(quotas: &[RemoteModelQuota]) -> UsageSnapshot {
     let configs = quotas
         .iter()

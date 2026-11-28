@@ -34,6 +34,7 @@ pub(super) enum LiveFailureReason {
     CannotConnect,
     CliReport(CliPrintFailure),
     /// The Google OAuth remote quota fallback failed.
+    #[cfg(test)]
     Remote(RemoteFailureKind),
     /// Parse, port-detection and other transport failures, plus any error
     /// that was not classified where it happened.
@@ -43,6 +44,7 @@ pub(super) enum LiveFailureReason {
 /// Sanitized category of a failed remote OAuth fetch. Only sign-in guidance is
 /// specific; API, parse and transport failures can carry response bodies, so
 /// they reduce to one fixed hint.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum RemoteFailureKind {
     NotLoggedIn,
@@ -62,6 +64,7 @@ impl LiveFailureReason {
             Self::HttpStatus(status) => format!("the usage request failed (HTTP {status})"),
             Self::CannotConnect => "Could not connect to the server.".to_string(),
             Self::CliReport(failure) => failure.description(),
+            #[cfg(test)]
             Self::Remote(kind) => match kind {
                 RemoteFailureKind::NotLoggedIn => super::remote::NOT_LOGGED_IN_MESSAGE.to_string(),
                 RemoteFailureKind::SessionExpired => {
@@ -136,6 +139,7 @@ impl LiveFailure {
     }
 
     /// A classified remote OAuth failure.
+    #[cfg(test)]
     pub(super) fn remote(error: ProviderError, kind: RemoteFailureKind) -> Self {
         Self::new(error, LiveFailureReason::Remote(kind))
     }

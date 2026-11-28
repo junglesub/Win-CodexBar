@@ -35,17 +35,12 @@ const POLICIES: Readonly<Record<string, UsageSourcePolicy>> = {
       {
         value: "auto",
         label: "Auto",
-        description: "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.",
+        description: "Uses the local Antigravity app or official agy CLI, falling back to offline local history. Remote Google OAuth polling is disabled in this build.",
       },
       {
         value: "cli",
         label: "Local API / agy CLI",
         description: "Uses the local Antigravity app or agy's signed-in account, which may differ from the selected Google account.",
-      },
-      {
-        value: "oauth",
-        label: "Google OAuth",
-        description: "Reads quota from the Google API with the Antigravity OAuth credentials saved in ~/.codexbar/antigravity/oauth_creds.json.",
       },
     ],
   },

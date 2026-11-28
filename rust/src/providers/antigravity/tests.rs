@@ -973,3 +973,26 @@ async fn legacy_status_without_gemini_keeps_local_when_cli_unavailable() {
     assert_eq!(result.source_label, "local");
     assert_eq!(result.usage.primary.used_percent, 0.0);
 }
+
+#[tokio::test]
+async fn remote_oauth_source_is_disabled_in_this_build() {
+    let provider = AntigravityProvider::new();
+    assert!(!provider.supports_oauth());
+    assert_eq!(
+        provider.available_sources(),
+        vec![SourceMode::Auto, SourceMode::Cli]
+    );
+
+    let ctx = FetchContext {
+        source_mode: SourceMode::OAuth,
+        ..Default::default()
+    };
+    let error = provider
+        .fetch_usage(&ctx)
+        .await
+        .expect_err("OAuth source must be rejected without making remote calls");
+    assert!(
+        matches!(error, ProviderError::OAuth(ref msg) if msg.contains("disabled")),
+        "unexpected error: {error:?}"
+    );
+}

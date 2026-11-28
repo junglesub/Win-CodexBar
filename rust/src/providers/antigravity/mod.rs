@@ -16,11 +16,13 @@ mod local_sqlite;
 mod local_step_resolver;
 mod offline_reason;
 mod quota_summary;
+#[cfg(test)]
 mod remote;
 
 use legacy_status::UserStatusResponse;
 use offline_reason::LiveFailure;
-use remote::{RemoteError, RemoteFetcher, RemoteTransport};
+#[cfg(test)]
+use remote::{RemoteFetcher, RemoteTransport};
 
 #[cfg(windows)]
 use crate::managed_process::{ManagedProcess, ManagedProcessConfig, ManagedProcessError};
@@ -843,10 +845,9 @@ impl AntigravityProvider {
 
     /// Auto-mode step between the live runtime chain and offline history.
     ///
-    /// Upstream orders Antigravity's Auto pipeline local, then Google OAuth,
-    /// then offline. OAuth is only attempted when credentials exist; its
-    /// failure replaces the runtime failure because it is the more specific
-    /// account problem once the user has saved OAuth credentials.
+    /// Kept under `#[cfg(test)]` only: remote OAuth quota polling is disabled in
+    /// production builds to avoid Google Antigravity ToS risk.
+    #[cfg(test)]
     async fn resolve_with_remote_fallback<T: RemoteTransport>(
         live: Result<ProviderFetchResult, LiveFailure>,
         remote: Option<&RemoteFetcher<T>>,
@@ -937,50 +938,30 @@ impl Provider for AntigravityProvider {
     }
 
     async fn fetch_usage(&self, ctx: &FetchContext) -> Result<ProviderFetchResult, ProviderError> {
-        // `oauth` only reads the Google OAuth remote quota API. Both `auto` and
-        // `cli` prefer an existing desktop/CLI language server. When neither is
-        // running, start a task-owned `agy` session for this fetch only. `auto`
-        // then tries saved OAuth credentials before offline history.
+        // Remote Google OAuth quota polling is intentionally disabled in this
+        // build to avoid Google Antigravity ToS risk. Both `auto` and `cli` use
+        // only the local language server, the official `agy` CLI, or offline
+        // local conversation history.
         if ctx.source_mode == SourceMode::OAuth {
-            tracing::debug!("Fetching Antigravity usage via Google OAuth");
-            let fetcher = RemoteFetcher::from_environment()?;
-            return fetcher
-                .fetch()
-                .await
-                .map(|usage| Self::fetch_result(usage, AntigravityStrategyId::OAuth))
-                .map_err(RemoteError::into_provider_error);
+            return Err(ProviderError::OAuth(
+                "Antigravity Google OAuth is disabled in this build to avoid Google ToS risk. Use Auto or Local API / agy CLI instead."
+                    .to_string(),
+            ));
         }
 
         tracing::debug!("Fetching Antigravity usage via local probe");
 
         let local_result = self.fetch_user_status().await;
-        if ctx.source_mode != SourceMode::Auto {
-            return self
-                .resolve_runtime_fallback(local_result, || self.try_print_usage_fallback())
-                .await;
-        }
-        let live = self
-            .resolve_live_runtime(local_result, || self.try_print_usage_fallback())
-            .await;
-        let remote = if live.is_err() {
-            RemoteFetcher::from_environment()
-                .inspect_err(|error| {
-                    tracing::debug!(%error, "Antigravity OAuth client unavailable");
-                })
-                .ok()
-        } else {
-            None
-        };
-        Self::resolve_with_remote_fallback(live, remote.as_ref(), Self::offline_usage_result())
+        self.resolve_runtime_fallback(local_result, || self.try_print_usage_fallback())
             .await
     }
 
     fn available_sources(&self) -> Vec<SourceMode> {
-        vec![SourceMode::Auto, SourceMode::Cli, SourceMode::OAuth]
+        vec![SourceMode::Auto, SourceMode::Cli]
     }
 
     fn supports_oauth(&self) -> bool {
-        true
+        false
     }
 
     /// Antigravity's `NotInstalled` reports the local language-server probe

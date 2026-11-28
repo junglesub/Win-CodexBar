@@ -254,20 +254,20 @@ Local implementation: `apps/desktop-tauri/src/floatbar/FloatBar.tsx` only. Share
 
 ### 2. Antigravity usage source (`antigravity`)
 
-**Superseded by the 2026-09-18 record:** `main` now implements the same
-Gemini five-hour/weekly quota-summary mapping, so `antigravity/mod.rs` and
-`tests.rs` follow `main` again. The description below documents the personal
-implementation that existed between 2026-08-19 and 2026-09-18.
+**Active personal policy (2026-11-28, supersedes the 2026-09-18 `main`-wins note):**
 
-Prefer local `RetrieveUserQuotaSummary` and map **Gemini Models** group:
+1. **Remote Google OAuth disabled (`personal` wins — do NOT re-enable on upstream sync):**
+   - To avoid Google Antigravity ToS enforcement risk from third-party OAuth token polling against internal Google endpoints (`cloudcode-pa.googleapis.com` / `daily-cloudcode-pa.googleapis.com`), remote OAuth is completely disabled in production builds.
+   - `rust/src/providers/antigravity/remote.rs` (and remote-only helpers in `offline_reason.rs` and `legacy_status.rs`) are gated under `#[cfg(test)]` so remote OAuth transport code is not compiled into release binaries.
+   - `AntigravityProvider::supports_oauth()` returns `false`, `available_sources()` returns `[Auto, Cli]`, `SourceMode::OAuth` fails immediately with a disabled error without network I/O, and `SourceMode::Auto` never invokes `RemoteFetcher`.
+   - `apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts` exposes only `auto` and `cli` for `antigravity` (no `oauth` / `Google OAuth` option).
+   - **Collision rule:** When `main` updates `rust/src/providers/antigravity/{mod,remote,offline_reason,legacy_status}.rs` or `usageSourcePolicy.ts`, keep remote OAuth disabled and omitted from the UI unless a developer explicitly chooses otherwise.
+2. **Incomplete IDE `GetUserStatus` upgrade via official `agy` CLI (`personal` wins):**
+   - When the local IDE language server returns `404` on `RetrieveUserQuotaSummary` and falls back to `GetUserStatus` with Gemini models omitted (only 3P Claude/GPT at 100%), `resolve_legacy_status_or_cli` upgrades the snapshot using the official `agy -p /usage --output-format json` command (`cli_fallback`) while preserving account email and plan from `GetUserStatus`.
+   - When `GetUserStatus` already includes Gemini models or `agy` is unavailable, the local `GetUserStatus` snapshot is kept.
+   - Successful Antigravity fetches log `source` and static `endpoint` name at `INFO` level for debugging.
 
-- five-hour bucket → `primary` (`windowMinutes = 300`)
-- weekly bucket → `secondary` (`windowMinutes = 10_080`)
-- monthly absent; `model_specific` **never** filled from a successful summary
-- accept `remainingFraction` direct or nested; most constrained usable bucket wins per cadence
-- fall back to legacy `GetUserStatus` / model parse on transport error, non-success (including IDE 404), parse failure, missing Gemini group, or unusable Gemini bucket
-- `agy` stays tokenless; desktop keeps CSRF + token retry
-- CLI process match tightened (`agy.exe` / `antigravity-cli` with quoted-path boundaries)
+*Historical note (2026-08-19 to 2026-09-18):* earlier personal summary-first local parsing was superseded by `main` on 2026-09-18 before the 2026-11-28 rules above were added.
 
 ### 3. Fork identity and updater (`identity-updater`)
 
