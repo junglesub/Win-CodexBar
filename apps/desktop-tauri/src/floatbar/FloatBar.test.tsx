@@ -51,6 +51,7 @@ vi.mock("@tauri-apps/api/core", () => coreMocks);
 import FloatBar from "./FloatBar";
 import { LocaleProvider } from "../i18n/LocaleProvider";
 import { buildBundle } from "../test/localeHarness";
+import { makeRateWindow, makeSettings, makeUsageSnapshot } from "../test/fixtures";
 import type {
   BootstrapState,
   MetricPreference,
@@ -68,17 +69,13 @@ type RateWindowOptions = {
 };
 
 function rateWindow(used: number, opts: RateWindowOptions = {}): RateWindowSnapshot {
-  return {
-    usedPercent: used,
-    remainingPercent: 100 - used,
+  return makeRateWindow(used, {
     windowMinutes: opts.windowMinutes ?? null,
     resetsAt: opts.resetsAt ?? null,
     resetDescription: opts.resetDescription ?? null,
     isExhausted: opts.exhausted ?? false,
-    isInformational: opts.informational,
-    reservePercent: null,
-    reserveDescription: null,
-  };
+    isInformational: opts.informational ?? false,
+  });
 }
 
 function snapshot(
@@ -137,13 +134,12 @@ function snapshot(
           ? opts.windowMinutes
           : 300,
   });
-  return {
-    providerId: id,
+  return makeUsageSnapshot(id, {
     displayName: display,
     primary,
     selectedMetric: primary,
     errorState: "ready",
-    primaryLabel: opts.primaryLabel,
+    primaryLabel: opts.primaryLabel ?? null,
     secondary: opts.secondary
       ? rateWindow(opts.secondary.used, {
           ...opts.secondary,
@@ -155,12 +151,12 @@ function snapshot(
               : 10_080,
         })
       : null,
-    secondaryLabel: opts.secondaryLabel,
+    secondaryLabel: opts.secondaryLabel ?? null,
     modelSpecific: opts.modelSpecific
       ? rateWindow(opts.modelSpecific.used, opts.modelSpecific)
       : null,
     tertiary: opts.tertiary ? rateWindow(opts.tertiary.used, opts.tertiary) : null,
-    tertiaryLabel: opts.tertiaryLabel,
+    tertiaryLabel: opts.tertiaryLabel ?? null,
     extraRateWindows: [],
     cost: null,
     planName: null,
@@ -171,16 +167,16 @@ function snapshot(
     pace: null,
     accountOrganization: null,
     trayStatusLabel: null,
-  };
+  });
 }
 
 function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
-  return {
+  return makeSettings({
     enabledProviders: ["claude", "codex"],
     refreshIntervalSecs: 300,
     adaptiveRefresh: false,
     refreshAllProvidersOnMenuOpen: false,
-  lowPowerMode: false,
+    lowPowerMode: false,
     startAtLogin: false,
     startMinimized: false,
     showNotifications: true,
@@ -245,7 +241,7 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
     alibabaTokenPlanRegion: "cn",
     weeklyProgressWorkDays: null,
     ...overrides,
-  } as SettingsSnapshot;
+  });
 }
 
 function bootstrap(settingsOverrides: Partial<SettingsSnapshot> = {}): BootstrapState {
@@ -2269,6 +2265,7 @@ describe("FloatBar", () => {
     function pacedSnapshot() {
       const snap = snapshot("claude", "Claude", 40);
       snap.pace = {
+        monthlyLimitBlock: null,
         stage: "ahead",
         deltaPercent: 8,
         expectedUsedPercent: 30,
@@ -2304,6 +2301,7 @@ describe("FloatBar", () => {
           primaryWindowMinutes: 300,
         });
         snap.pace = {
+          monthlyLimitBlock: null,
           stage: "ahead",
           deltaPercent: 8,
           expectedUsedPercent: 30,
@@ -2372,6 +2370,7 @@ describe("FloatBar", () => {
           primaryWindowMinutes: 300,
         });
         snap.pace = {
+          monthlyLimitBlock: null,
           stage: "ahead",
           deltaPercent: 8,
           expectedUsedPercent: 30,
@@ -2426,6 +2425,7 @@ describe("FloatBar", () => {
           primaryWindowMinutes: 300,
         });
         snap.pace = {
+          monthlyLimitBlock: null,
           stage: "far_ahead",
           deltaPercent: 20,
           expectedUsedPercent: 80,
@@ -2460,6 +2460,7 @@ describe("FloatBar", () => {
         secondary: { used: 30 },
       });
       snap.pace = {
+        monthlyLimitBlock: null,
         stage: "ahead",
         deltaPercent: 8,
         expectedUsedPercent: 30,
@@ -2471,6 +2472,7 @@ describe("FloatBar", () => {
       };
       snap.secondaryLabel = "Weekly";
       snap.secondaryPace = {
+        monthlyLimitBlock: null,
         stage: "behind",
         deltaPercent: -8,
         expectedUsedPercent: 38,

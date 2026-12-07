@@ -29,11 +29,17 @@ const CODEX_ACTIVITY_CACHE_DIR: &str = "token-activity";
 pub const TOKEN_ACTIVITY_DAYS: u32 = 365;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../src/types/generated/")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct TokenActivityDay {
     pub day: String,
     /// `None` is unknown: the day was not scanned, or it was scanned and
     /// still cannot be totalled.
+    #[cfg_attr(feature = "ts", ts(type = "number | null"))]
     pub total_tokens: Option<u64>,
     pub is_scanned: bool,
 }
@@ -61,10 +67,11 @@ fn window_keys(today: NaiveDate, days: u32) -> Vec<String> {
 ///
 /// Activity reads only per-day totals, so it skips the Pi/OMP mirror pass
 /// (its summary was never read). It also keeps a Codex cache of its own under
-/// `{root}/token-activity/`: the shared `codex-v1.json` records the coverage of
-/// the 7/30-day cost scans, and a shorter scan there shrinks that coverage and
-/// forces every file in a year to be re-parsed on the next refresh. Activity
-/// writing into the same file would make both sides thrash and race.
+/// `{root}/token-activity/`: the shared Codex cost artifact (`codex-v1.json`
+/// for its owner home) records the coverage of the 7/30-day cost scans, and a
+/// shorter scan there shrinks that coverage and forces every file in a year to
+/// be re-parsed on the next refresh. Activity writing into the same file would
+/// make both sides thrash and race.
 fn codex_activity_scanner(days: u32, shared_cache_root: Option<&Path>) -> CostScanner {
     let scanner = CostScanner::new(days).with_options(CostScanOptions {
         include_pi_sessions: false,

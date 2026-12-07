@@ -16,6 +16,30 @@ Commits are listed **oldest first**. Author is `junglesub` / Jungsub Ryoo throug
 
 ---
 
+## Sync resolution record — 2026-12-07
+
+This merge brings `nesszer/Win-CodexBar` main at `0e1059c0b` into the Personal
+history at `c85578475`. It includes the two commits after
+`junglesub/sync/upstream` at `c286fa22c`.
+
+- Float Bar keeps its 5-hour, weekly, and monthly slots, cadence-less fallback,
+  battery style, pace detail, and separate fill opacity. The upstream weekly
+  toggle is hidden in Personal because its weekly slot is already part of the
+  fixed layout. The bar uses the shared Tauri event name for configuration refresh.
+- Generated bridge definitions and wire fixtures include the Personal Float Bar
+  settings and per-lane pace fields alongside upstream's cached-quota indicator.
+  The CLI uses upstream's shared pace serializer and retains the Personal
+  tertiary lane.
+- Antigravity keeps local and official CLI usage sources. The legacy IDE
+  response can still use the CLI to fill missing Gemini limits. The incoming
+  managed-launch deadline tests cover a separate path.
+- Fork identity, rolling updater, GitHub write guard, and personal delivery
+  remain authoritative. The build script keeps the embedded release SHA and
+  adopts upstream's worktree-aware Git metadata watches. Local CI checks the
+  generated bridge files after the Rust export tests.
+
+---
+
 ## Sync resolution record — 2026-11-10
 
 Upstream **0.70.0** enters `personal` through `sync/upstream-2026-11` with

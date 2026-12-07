@@ -3,7 +3,8 @@ use super::*;
 // ── Provider detail pane (Phase 6b) ──────────────────────────────────
 
 /// DTO for the provider detail pane in the Settings Providers tab.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/types/generated/")]
 #[serde(rename_all = "camelCase")]
 pub struct ProviderDetail {
     pub id: String,
@@ -67,6 +68,7 @@ pub struct ProviderDetail {
     pub pace: Option<PaceSnapshot>,
     /// Per-day OpenAI Admin API history for the Settings daily usage chart.
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub open_ai_api_usage: Option<OpenAiApiUsageSnapshot>,
     /// Personal-only: per-lane pace for the weekly lane.
     pub secondary_pace: Option<PaceSnapshot>,
@@ -96,10 +98,14 @@ pub struct ProviderDetail {
     /// provider opted in to failing closed (`manual_empty_cookie_policy`).
     /// Drives the "No cookie header pasted." hint and the switch-to-Auto action.
     pub manual_cookie_missing: bool,
+    /// The provider sends a User-Agent saved with manual cookies (upstream
+    /// 0.84.0 #4940); offers the User-Agent field under the Cookie header.
+    pub accepts_manual_user_agent: bool,
 }
 
 /// A named extra allowance the settings metric picker can offer.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/types/generated/")]
 #[serde(rename_all = "camelCase")]
 pub struct NamedExtraMetricOption {
     /// Extra rate window id; the picker value is `extra:<id>`.
@@ -207,6 +213,7 @@ pub(crate) fn build_provider_detail(
         cookie_source: provider_cookie_source_lookup(&settings, id.cli_name()),
         region: provider_region_lookup(&settings, id.cli_name()),
         manual_cookie_missing: manual_cookie_missing_for(id, &settings),
+        accepts_manual_user_agent: provider.accepts_manual_user_agent(),
     };
 
     Ok((detail, settings, id))

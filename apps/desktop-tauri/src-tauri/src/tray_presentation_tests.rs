@@ -1353,6 +1353,102 @@ fn estimated_quota_draws_a_tilde_percent_icon_and_status_label() {
     );
 }
 
+/// A weekly-only Claude plan: the hidden "No active 5h session" placeholder
+/// over a measured weekly lane.
+fn weekly_only_claude() -> ProviderUsageSnapshot {
+    let mut snapshot = fake_snapshot_with("claude", "Claude", 0.0, Some(40.0), None, None);
+    snapshot.primary.is_informational = true;
+    snapshot.primary.hidden_on_card = true;
+    snapshot.primary.reset_description = Some("No active 5h session".to_string());
+    snapshot.primary.window_minutes = Some(300);
+    snapshot.primary.is_placeholder = true;
+    snapshot.secondary_label = Some("Weekly".to_string());
+    snapshot
+}
+
+#[test]
+fn hidden_placeholder_status_names_the_measured_weekly_lane() {
+    let snapshot = weekly_only_claude();
+
+    assert_eq!(
+        metric_status_label(&snapshot, &Settings::default(), Language::English),
+        "Weekly 60% left"
+    );
+    assert_eq!(
+        metric_status_label(&snapshot, &used_view_settings(), Language::English),
+        "Weekly 40% used"
+    );
+    // The icon draws the same lane.
+    assert_eq!(
+        selected_tray_percents(&snapshot, &used_view_settings()).0,
+        40.0
+    );
+}
+
+#[test]
+fn visible_informational_primary_keeps_its_own_status() {
+    let mut snapshot = weekly_only_claude();
+    snapshot.primary.hidden_on_card = false;
+    snapshot.primary.reset_description = Some("Balance: $5.00".to_string());
+
+    assert_eq!(
+        metric_status_label(&snapshot, &Settings::default(), Language::English),
+        "Balance: $5.00"
+    );
+}
+
+/// Claude Platform without a subscription grant: the hidden primary holds the
+/// balance (no window length) beside a measured purchased-credit lane.
+#[test]
+fn hidden_balance_primary_keeps_its_balance_text() {
+    let mut snapshot = fake_snapshot_with(
+        "claudeplatform",
+        "Claude Platform",
+        0.0,
+        Some(30.0),
+        None,
+        None,
+    );
+    snapshot.primary.is_informational = true;
+    snapshot.primary.hidden_on_card = true;
+    snapshot.primary.reset_description = Some("Balance: $12.00".to_string());
+    snapshot.secondary_label = Some("Purchased credit".to_string());
+
+    assert_eq!(
+        metric_status_label(&snapshot, &Settings::default(), Language::English),
+        "Balance: $12.00"
+    );
+}
+
+/// Any provider whose hidden primary is a synthetic placeholder reads its
+/// measured lane, not the placeholder.
+#[test]
+fn hidden_timed_notice_reads_the_measured_lane_for_any_provider() {
+    let mut snapshot = fake_snapshot_with("langdock", "Langdock", 0.0, Some(25.0), None, None);
+    snapshot.primary.is_informational = true;
+    snapshot.primary.hidden_on_card = true;
+    snapshot.primary.is_placeholder = true;
+    snapshot.primary.reset_description = Some("No active session".to_string());
+    snapshot.secondary_label = Some("Weekly".to_string());
+
+    assert_eq!(
+        metric_status_label(&snapshot, &Settings::default(), Language::English),
+        "Weekly 75% left"
+    );
+}
+
+/// A Sonnet lane equal to Weekly matches two lanes, so no title is guessed.
+#[test]
+fn tied_lanes_name_no_lane() {
+    let mut snapshot = weekly_only_claude();
+    snapshot.model_specific = snapshot.secondary.clone();
+
+    assert_eq!(
+        metric_status_label(&snapshot, &Settings::default(), Language::English),
+        "60% left"
+    );
+}
+
 #[test]
 fn estimated_marker_skips_an_informational_headline() {
     let mut snapshot = fake_snapshot("opencodego", "OpenCode Go", 0.0);
@@ -1413,7 +1509,7 @@ fn tokens_per_minute_metric_labels_status_with_the_latest_rate() {
     );
 }
 
-fn nous_balance_detail(id: &str, value: &str) -> crate::commands::ProviderDisplayDetailSnapshot {
+fn balance_detail(id: &str, value: &str) -> crate::commands::ProviderDisplayDetailSnapshot {
     crate::commands::ProviderDisplayDetailSnapshot {
         id: id.to_string(),
         section_title: None,
@@ -1435,10 +1531,10 @@ fn balance_only_nous_status_row_reads_its_balance() {
     let mut nous = fake_snapshot("nous", "Nous Portal", 0.0);
     nous.primary.is_informational = true;
     nous.primary.reset_description = Some("Nous Portal credits".to_string());
-    nous.display_details = vec![nous_balance_detail("top-up-credits", "$6.76")];
+    nous.display_details = vec![balance_detail("top-up-credits", "$6.76")];
     // A monthly meter keeps its percentage even when a balance row exists.
     let mut metered = fake_snapshot("nous", "Nous Portal", 25.0);
-    metered.display_details = vec![nous_balance_detail("total-usable", "$74.25")];
+    metered.display_details = vec![balance_detail("total-usable", "$74.25")];
 
     let balance_only = vec![nous];
     let plan = TrayPresentationPlan::resolve(&settings, &balance_only, None);
@@ -1452,6 +1548,87 @@ fn balance_only_nous_status_row_reads_its_balance() {
     assert_eq!(
         plan.status_labels(Language::English),
         vec![("nous".to_string(), "Nous Portal 25% used".to_string())]
+    );
+}
+
+#[test]
+fn lithosai_status_row_reads_its_prepaid_balance() {
+    // Upstream #4240: the tray shows the bare balance, not the
+    // "Balance: $2.57" headline, for zero, debt and sub-cent amounts too.
+    let settings = Settings {
+        tray_icon_mode: TrayIconMode::PerProvider,
+        ..Settings::default()
+    };
+    for amount in ["$2.57", "$0.00", "-$1.25", "Less than $0.01"] {
+        let mut lithos = fake_snapshot("lithosai", "LithosAI", 0.0);
+        lithos.primary.is_informational = true;
+        lithos.primary.reset_description = Some(format!("Balance: {amount}"));
+        lithos.display_details = vec![balance_detail("balance", amount)];
+        let snapshots = vec![lithos];
+        let plan = TrayPresentationPlan::resolve(&settings, &snapshots, None);
+        assert_eq!(
+            plan.status_labels(Language::English),
+            vec![("lithosai".to_string(), format!("LithosAI {amount}"))]
+        );
+    }
+}
+
+#[test]
+fn trustedrouter_status_row_reads_remaining_for_zero_limit_keys() {
+    // A zero-limit key has an informational headline, so the tray shows its
+    // Remaining balance. A key with a real limit keeps its meter percentage.
+    let settings = Settings {
+        tray_icon_mode: TrayIconMode::PerProvider,
+        show_as_used: true,
+        ..Settings::default()
+    };
+    let mut zero = fake_snapshot("trustedrouter", "TrustedRouter", 0.0);
+    zero.primary.is_informational = true;
+    zero.primary.reset_description = Some("$0.00 / $0.00".to_string());
+    zero.display_details = vec![balance_detail("remaining", "$0.00")];
+    let zero = vec![zero];
+    let plan = TrayPresentationPlan::resolve(&settings, &zero, None);
+    assert_eq!(
+        plan.status_labels(Language::English),
+        vec![(
+            "trustedrouter".to_string(),
+            "TrustedRouter $0.00".to_string()
+        )]
+    );
+
+    let mut metered = fake_snapshot("trustedrouter", "TrustedRouter", 25.0);
+    metered.display_details = vec![balance_detail("remaining", "$7.50")];
+    let metered = vec![metered];
+    let plan = TrayPresentationPlan::resolve(&settings, &metered, None);
+    assert_eq!(
+        plan.status_labels(Language::English),
+        vec![(
+            "trustedrouter".to_string(),
+            "TrustedRouter 25% used".to_string()
+        )]
+    );
+}
+
+#[test]
+fn trustedrouter_status_row_reads_spend_for_unlimited_keys() {
+    // A key without a limit has no Remaining row. Its hidden informational
+    // headline states spend, so the tray shows that instead of a percentage.
+    let settings = Settings {
+        tray_icon_mode: TrayIconMode::PerProvider,
+        show_as_used: true,
+        ..Settings::default()
+    };
+    let mut unlimited = fake_snapshot("trustedrouter", "TrustedRouter", 0.0);
+    unlimited.primary.is_informational = true;
+    unlimited.primary.reset_description = Some("$3.25 spent".to_string());
+    let unlimited = vec![unlimited];
+    let plan = TrayPresentationPlan::resolve(&settings, &unlimited, None);
+    assert_eq!(
+        plan.status_labels(Language::English),
+        vec![(
+            "trustedrouter".to_string(),
+            "TrustedRouter $3.25 spent".to_string()
+        )]
     );
 }
 

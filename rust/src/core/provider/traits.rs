@@ -6,6 +6,14 @@ use super::{FetchContext, ProviderError, ProviderId, ProviderMetadata, SourceMod
 use crate::core::ProviderFetchResult;
 use crate::core::ProviderStateKind;
 
+/// One API region a provider offers in Settings: the saved value and its
+/// localized label.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiRegionOption {
+    pub value: &'static str,
+    pub label_key: crate::locale::LocaleKey,
+}
+
 /// How the shell should treat a failed refresh when a prior good snapshot exists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LastGoodFailurePolicy {
@@ -45,6 +53,13 @@ pub trait Provider: Send + Sync {
     /// override this; every other provider uses the static metadata link.
     fn dashboard_url_for_login_method(&self, _login_method: Option<&str>) -> Option<&'static str> {
         self.metadata().dashboard_url
+    }
+
+    /// Dashboard link for the region saved in Settings, for providers whose
+    /// console depends on region. `None` (the default) falls through to
+    /// `dashboard_url_for_login_method`.
+    fn dashboard_url_for_region(&self, _region: &str) -> Option<String> {
+        None
     }
 
     /// Fetch usage data from this provider
@@ -150,6 +165,30 @@ pub trait Provider: Send + Sync {
         false
     }
 
+    /// Whether Automatic metric selection follows the order the provider
+    /// spends its credit pools: the primary lane while it has credits left,
+    /// then the first tertiary, secondary or extra lane with credits left, in
+    /// that order, then the first spent one of those. For providers whose
+    /// lanes are pools drawn down one after another.
+    fn automatic_metric_spends_pools_in_order(&self) -> bool {
+        false
+    }
+
+    /// Named extra allowances this provider publishes as extra rate windows
+    /// that may be chosen as the menu bar metric (upstream 0.73.0 #4269,
+    /// `menuBarMetrics.namedExtras`). Static so the picker can offer them
+    /// before the first refresh.
+    fn named_extra_metrics(&self) -> &'static [crate::core::NamedExtraMetric] {
+        &[]
+    }
+
+    /// Whether the provider sends a User-Agent saved with its manual Cookie
+    /// header (`FetchContext::manual_user_agent`, upstream 0.84.0 #4940). Offers
+    /// the User-Agent field under the Cookie header in Settings.
+    fn accepts_manual_user_agent(&self) -> bool {
+        false
+    }
+
     /// Id of the extra rate window that holds this provider's monthly plan
     /// allowance. The `MonthlyPlan` menu bar metric selects that window
     /// (upstream 0.70.0 #4072). `None` means the provider offers no Monthly
@@ -205,6 +244,28 @@ pub trait Provider: Send + Sync {
     /// the API source leaves it passive.
     fn owns_credential_lane_routing(&self) -> bool {
         false
+    }
+
+    /// Whether a stored API key selects the provider's API lane in Auto.
+    ///
+    /// When true, the shell keeps Auto when a key is stored and keeps the API
+    /// (OAuth) source always, with no cookie header and no browser read. Auto
+    /// without a stored key and Web follow the normal cookie routing.
+    fn api_key_lane_precedes_cookies(&self) -> bool {
+        false
+    }
+
+    /// API regions for the Settings region picker; the first is the default.
+    /// Empty means the provider declares none here.
+    fn api_region_options(&self) -> &'static [ApiRegionOption] {
+        &[]
+    }
+
+    /// The region used when none is saved in Settings, for a provider whose
+    /// default depends on its environment. `None` keeps the first
+    /// `api_region_options()` entry as the default.
+    fn default_api_region(&self) -> Option<&'static str> {
+        None
     }
 
     /// Whether the web lane is used only when the usage source is explicitly

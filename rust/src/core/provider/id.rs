@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use super::spec::{ALL, ProviderMetadata, ProviderSpec, SPECS};
 
@@ -138,6 +139,11 @@ pub enum ProviderId {
     TraeCn,
     Chatbox,
     Abliteration,
+    TrustedRouter,
+    Tripo,
+    SiliconFlow,
+    OpenDesign,
+    GoogleDeveloper,
 }
 
 impl ProviderId {
@@ -149,6 +155,17 @@ impl ProviderId {
     /// The registry row for this provider.
     pub(crate) fn spec(self) -> &'static ProviderSpec {
         &SPECS[self as usize]
+    }
+
+    /// Whether the status module polls this provider's status page.
+    pub(crate) fn status_page_polled(self) -> bool {
+        self.spec().status_page_polled
+    }
+
+    /// Cookie sources for this provider's Settings picker, in display order.
+    /// The first is the default. Empty when the provider declares no list here (its picker, if any, is still in the shell's per-id table).
+    pub fn cookie_source_values(self) -> &'static [&'static str] {
+        self.spec().cookie_source_values
     }
 
     /// Static metadata for this provider.
@@ -198,15 +215,28 @@ impl ProviderId {
         matches!(self, ProviderId::OpenAIApi)
     }
 
-    /// Named extra allowances this provider publishes as extra rate windows
-    /// that may be chosen as the menu bar metric (upstream 0.73.0 #4269,
-    /// `menuBarMetrics.namedExtras`). Static so the picker can offer them
-    /// before the first refresh and shell code needs no provider instance.
+    /// Named extra allowances this provider declares as menu bar metrics
+    /// (see [`crate::core::Provider::named_extra_metrics`]). The declarations
+    /// are static, so each provider is built at most once for this lookup:
+    /// constructors build HTTP clients and read proxy settings from disk.
     pub fn named_extra_metrics(self) -> &'static [NamedExtraMetric] {
-        match self {
-            ProviderId::Cursor => crate::providers::cursor::NAMED_EXTRA_METRICS,
-            _ => &[],
+        static DECLARED: LazyLock<Mutex<HashMap<ProviderId, &'static [NamedExtraMetric]>>> =
+            LazyLock::new(Mutex::default);
+        let cached = DECLARED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&self)
+            .copied();
+        if let Some(metrics) = cached {
+            return metrics;
         }
+        // Built outside the lock so a constructor never waits on this cache.
+        let metrics = crate::core::instantiate_provider(self).named_extra_metrics();
+        DECLARED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(self, metrics);
+        metrics
     }
 
     /// The declared named extra allowance with this extra rate window id.
@@ -301,6 +331,37 @@ mod tests {
     use crate::core::instantiate_provider;
 
     #[test]
+    fn named_extra_metrics_are_the_provider_declarations_on_every_call() {
+        for id in ProviderId::all() {
+            let first = id.named_extra_metrics();
+            let second = id.named_extra_metrics();
+            assert!(std::ptr::eq(first, second), "{id:?}");
+            assert_eq!(
+                first,
+                instantiate_provider(*id).named_extra_metrics(),
+                "{id:?}"
+            );
+        }
+        assert_eq!(
+            ProviderId::Perplexity
+                .named_extra_metric("org-credits")
+                .map(|metric| metric.label),
+            Some("Organization")
+        );
+    }
+
+    #[test]
+    fn only_workbuddy_accepts_a_manual_user_agent() {
+        for id in ProviderId::all() {
+            assert_eq!(
+                instantiate_provider(*id).accepts_manual_user_agent(),
+                *id == ProviderId::WorkBuddy,
+                "{id:?}"
+            );
+        }
+    }
+
+    #[test]
     fn only_claude_offers_an_app_cookie_store() {
         for id in ProviderId::all() {
             let expected = (*id == ProviderId::Claude)
@@ -312,7 +373,10 @@ mod tests {
     #[test]
     fn test_provider_id_all() {
         let all = ProviderId::all();
-        assert_eq!(all.len(), 115);
+        assert_eq!(all.len(), 120);
+        assert!(all.contains(&ProviderId::SiliconFlow));
+        assert!(all.contains(&ProviderId::OpenDesign));
+        assert!(all.contains(&ProviderId::GoogleDeveloper));
         assert!(all.contains(&ProviderId::Claude));
         assert!(all.contains(&ProviderId::Codex));
         assert!(all.contains(&ProviderId::Pi));
@@ -955,13 +1019,31 @@ mod tests {
     }
 
     #[test]
-    fn only_nous_declares_balance_detail_ids_in_preference_order() {
+    fn balance_detail_ids_are_declared_only_by_nous_lithosai_trustedrouter_siliconflow_and_tripo() {
         assert_eq!(
             ProviderId::Nous.balance_display_detail_ids(),
             &["total-usable", "top-up-credits"]
         );
+        assert_eq!(
+            ProviderId::LithosAI.balance_display_detail_ids(),
+            &["balance"]
+        );
+        assert_eq!(
+            ProviderId::TrustedRouter.balance_display_detail_ids(),
+            &["remaining"]
+        );
+        assert_eq!(
+            ProviderId::SiliconFlow.balance_display_detail_ids(),
+            &["balance"]
+        );
+        assert_eq!(ProviderId::Tripo.balance_display_detail_ids(), &["balance"]);
         for &id in ProviderId::all() {
-            if id != ProviderId::Nous {
+            if id != ProviderId::Nous
+                && id != ProviderId::LithosAI
+                && id != ProviderId::TrustedRouter
+                && id != ProviderId::SiliconFlow
+                && id != ProviderId::Tripo
+            {
                 assert!(id.balance_display_detail_ids().is_empty(), "{id:?}");
             }
         }

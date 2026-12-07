@@ -14,20 +14,30 @@ use crate::spend_contract::CostProvenance;
 /// a reset is not evidence of a subscription boundary, and a missing date is
 /// kept missing rather than inferred.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../src/types/generated/")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct SubscriptionMetadata {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<String>", optional))]
     pub starts_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<String>", optional))]
     pub expires_at: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<String>", optional))]
     pub renews_at: Option<DateTime<Utc>>,
     /// The provider sent a calendar date (`YYYY-MM-DD`) for `renews_at`,
     /// stored as UTC midnight; display it in UTC so it stays on that day.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub renews_at_is_date_only: bool,
     /// Calendar-date precision for `expires_at`, as for `renews_at`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub expires_at_is_date_only: bool,
 }
 
@@ -64,6 +74,11 @@ impl SubscriptionMetadata {
 /// Serialized as camelCase because the frontend bridge (`WayfinderUsageSnapshot`
 /// in `bridge.ts`) reads it that way.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../src/types/generated/")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct WayfinderUsageSnapshot {
     pub gateway_status: String,
@@ -72,8 +87,11 @@ pub struct WayfinderUsageSnapshot {
     pub missing_keys: Vec<String>,
     pub model_count: usize,
     pub models: Vec<String>,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub requests: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub estimated_requests: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub tokens: u64,
     pub realized: f64,
     pub baseline: f64,
@@ -86,15 +104,23 @@ pub struct WayfinderUsageSnapshot {
     /// Mean router decision latency from `/metrics`, in milliseconds. `None`
     /// when the gateway exposes no latency histogram or has routed nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub avg_decision_ms: Option<f64>,
 }
 
 /// Per-route savings data reported by Wayfinder.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../src/types/generated/")
+)]
 #[serde(rename_all = "camelCase")]
 pub struct WayfinderRouteSummary {
     pub name: String,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub requests: u64,
+    #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub tokens: u64,
     pub realized: f64,
     pub baseline: f64,
@@ -176,6 +202,11 @@ pub struct NamedRateWindow {
 
 /// Core lane of the tray icon that a provider-declared extra window may fill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../src/types/generated/")
+)]
 #[serde(rename_all = "camelCase")]
 pub enum IconLane {
     Primary,
@@ -482,6 +513,11 @@ mod internal_projection_tests {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../src/types/generated/")
+)]
 pub struct CostDailyPoint {
     pub day: String,
     pub amount: f64,
@@ -489,12 +525,18 @@ pub struct CostDailyPoint {
 
 /// Cost/credits snapshot for providers that support it
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "ts",
+    derive(ts_rs::TS),
+    ts(export_to = "../../src/types/generated/")
+)]
 pub struct CostSnapshot {
     /// Amount used in the current period
     pub used: f64,
 
     /// Limit for the current period (if any)
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub limit: Option<f64>,
 
     /// Currency code (e.g., "USD")
@@ -504,6 +546,7 @@ pub struct CostSnapshot {
     /// surfaces carry it to the UI for localized currency rendering instead
     /// of deriving the symbol from the code.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub currency_symbol: Option<String>,
 
     /// Period description (e.g., "Monthly", "Daily")
@@ -511,32 +554,39 @@ pub struct CostSnapshot {
 
     /// When the period resets
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<String>", optional))]
     pub resets_at: Option<DateTime<Utc>>,
 
     /// When this snapshot was captured
+    #[cfg_attr(feature = "ts", ts(as = "String"))]
     pub updated_at: DateTime<Utc>,
 
     /// Remaining prepaid balance (currency units), separate from used/limit spend.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub balance: Option<f64>,
 
     /// When the prepaid balance was successfully observed. This is independent
     /// from `updated_at`, which belongs to the usage/limit observation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<String>", optional))]
     pub balance_updated_at: Option<DateTime<Utc>>,
 
     /// Provider account that owns this cost observation, when the provider
     /// exposes a stable account identifier.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
     pub account_id: Option<String>,
 
     /// Exact daily spend points when the provider supplies them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub daily: Vec<CostDailyPoint>,
 
     /// Provider-owned presentation hint for spend that is itself a primary
     /// usage signal and must remain visible when optional local summaries are hidden.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub always_visible: bool,
 
     /// Input-plus-output token total for the same reporting window as `used`,
@@ -567,6 +617,19 @@ pub struct CostSnapshot {
     /// with no bar even when a limit is set. Presentation only; not serialized.
     #[serde(skip)]
     pub pay_as_you_go: bool,
+
+    /// Provider-owned presentation hint: `balance` is exported data (the
+    /// JSON `cost.balance`) that the card does not draw, as with upstream's
+    /// generic cost style. Presentation only; not serialized.
+    #[serde(skip)]
+    pub balance_off_card: bool,
+
+    /// Provider-owned text hint (upstream's per-provider descriptor switch that
+    /// turns off the generic cost line): the CLI text output prints no `Cost:`
+    /// line for this snapshot, because the provider reports the amount another
+    /// way. Text rendering only; not serialized.
+    #[serde(skip)]
+    pub hides_cli_cost_line: bool,
 }
 
 impl CostSnapshot {
@@ -590,7 +653,32 @@ impl CostSnapshot {
             card_title_key: None,
             folded_into_primary: false,
             pay_as_you_go: false,
+            balance_off_card: false,
+            hides_cli_cost_line: false,
         }
+    }
+
+    /// Builder pattern: export the balance as data only, off the card.
+    pub fn balance_off_card(mut self) -> Self {
+        self.balance_off_card = true;
+        self
+    }
+
+    /// Builder pattern: the CLI text output omits this cost's `Cost:` line.
+    pub fn without_cli_cost_line(mut self) -> Self {
+        self.hides_cli_cost_line = true;
+        self
+    }
+
+    /// This cost as the card reads it: a balance the provider keeps off the
+    /// card is dropped, so the card draws no balance line for it.
+    pub fn for_card(&self) -> Self {
+        let mut card = self.clone();
+        if card.balance_off_card {
+            card.balance = None;
+            card.balance_updated_at = None;
+        }
+        card
     }
 
     /// Builder pattern: present this cost as pay-as-you-go spend plus balance.
@@ -1188,6 +1276,20 @@ mod tests {
         assert_eq!(resolved.used, 0.0);
         assert_eq!(resolved.limit, None);
         assert_eq!(resolved.balance, Some(7.0));
+    }
+
+    #[test]
+    fn card_view_drops_only_a_balance_kept_off_the_card() {
+        let cost = CostSnapshot::new(25.0, "USD", "API credits")
+            .with_limit(100.0)
+            .with_balance(75.0);
+        assert_eq!(cost.for_card().balance, Some(75.0));
+
+        let data_only = cost.balance_off_card();
+        let card = data_only.for_card();
+        assert_eq!((card.balance, card.balance_updated_at), (None, None));
+        assert_eq!((card.used, card.limit), (25.0, Some(100.0)));
+        assert_eq!(serde_json::to_value(&data_only).unwrap()["balance"], 75.0);
     }
 
     #[test]

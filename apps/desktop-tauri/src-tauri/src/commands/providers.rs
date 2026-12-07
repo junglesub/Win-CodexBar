@@ -619,6 +619,9 @@ fn preserve_last_good_transient_failure_with_policy(
     // Preserved quota remains useful for display, but the failed current
     // attempt cannot prove that Claude CLI is available for account actions.
     previous.has_successful_claude_cli_quota = false;
+    // The retained snapshot is shown because this quota refresh failed, so the
+    // card dims its quota bars (the error text is cleared on this path).
+    previous.quota_refresh_failed = true;
 
     let count = guard
         .transient_provider_failure_counts
@@ -740,7 +743,8 @@ fn record_provider_fetch_duration(
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/types/generated/")]
 #[serde(rename_all = "camelCase")]
 pub struct DeepSeekPricingStatus {
     pub period: &'static str,

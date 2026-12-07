@@ -32,6 +32,82 @@ function Invoke-Step {
     }
 }
 
+# Git Bash, found from Git's own install. A bare `bash` can be missing from PATH
+# or resolve to the WSL launcher in System32 on Windows.
+function Resolve-GitBash {
+    $execPath = (& git --exec-path).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $execPath) {
+        throw "git --exec-path failed; Git for Windows is required for the shell tests"
+    }
+    # <git root>\mingw64\libexec\git-core -> <git root>\bin\bash.exe
+    $gitRoot = Split-Path -Parent (Split-Path -Parent (Split-Path -Parent $execPath))
+    $bash = Join-Path $gitRoot "bin\bash.exe"
+    if (-not (Test-Path -LiteralPath $bash -PathType Leaf)) {
+        throw "Git Bash not found at $bash"
+    }
+    return $bash
+}
+
+# `cargo test --workspace` re-exports the ts-rs bridge types; any change or new
+# file under the generated dir means the committed TS has drifted from Rust.
+function Assert-GeneratedBindingsClean {
+    $generatedDir = "apps/desktop-tauri/src/types/generated"
+    Write-Host ""
+    Write-Host "==> Generated bridge types are committed" -ForegroundColor Cyan
+    $drift = & git status --porcelain --untracked-files=all -- $generatedDir
+    if ($LASTEXITCODE -ne 0) {
+        throw "git status failed with exit code $LASTEXITCODE"
+    }
+    if ($drift) {
+        $drift | ForEach-Object { Write-Host $_ }
+        throw "Generated bridge types in $generatedDir are stale: run cargo test -p codexbar-desktop-tauri export_bindings and commit the result"
+    }
+    Assert-NoOrphanGeneratedBindings -GeneratedDir $generatedDir
+}
+
+# A type renamed or removed in Rust leaves its old .ts file behind. The git
+# status check above can't see it, because the file is tracked and unchanged.
+# ts-rs writes every export under TS_RS_EXPORT_DIR, so export once more into a
+# fresh scratch base and fail on any committed .ts that this run did not write.
+# bridge_names.rs writes bridgeNames.ts to a fixed path, so it is listed as produced.
+function Assert-NoOrphanGeneratedBindings {
+    param([Parameter(Mandatory = $true)][string]$GeneratedDir)
+    Write-Host "==> Generated bridge types have no orphans" -ForegroundColor Cyan
+    # The scratch export lives in the Cargo target dir, which is disposable build output.
+    $targetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { "target" }
+    # Absolute, because cargo runs the export tests from the crate folder and
+    # would resolve a relative TS_RS_EXPORT_DIR (CI sets CARGO_TARGET_DIR=target) there.
+    if (-not [IO.Path]::IsPathRooted($targetDir)) { $targetDir = Join-Path $RepoRoot $targetDir }
+    $scratch = Join-Path $targetDir ("bindings-orphan-check\" + [guid]::NewGuid().ToString("N"))
+    # export_to paths are relative to the base: <base>\..\..\src\types\generated
+    $base = Join-Path $scratch "a\b"
+    $exported = Join-Path $scratch "src\types\generated"
+    New-Item -ItemType Directory -Force -Path $base | Out-Null
+    $previousExportDir = $env:TS_RS_EXPORT_DIR
+    try {
+        $env:TS_RS_EXPORT_DIR = $base
+        & cargo test --workspace export_bindings
+        if ($LASTEXITCODE -ne 0) {
+            throw "export_bindings re-export for the orphan check failed with exit code $LASTEXITCODE"
+        }
+    } finally {
+        $env:TS_RS_EXPORT_DIR = $previousExportDir
+    }
+    $produced = @{ "bridgeNames.ts" = $true }
+    $written = @(Get-ChildItem -LiteralPath $exported -Filter "*.ts" -File -ErrorAction SilentlyContinue)
+    if ($written.Count -eq 0) {
+        throw "export_bindings wrote no .ts files to $exported; the orphan check cannot run"
+    }
+    $written | ForEach-Object { $produced[$_.Name] = $true }
+    $orphans = @(Get-ChildItem -LiteralPath $GeneratedDir -Filter "*.ts" -File |
+        Where-Object { -not $produced.ContainsKey($_.Name) } |
+        ForEach-Object { "$GeneratedDir/$($_.Name)" })
+    if ($orphans.Count -gt 0) {
+        $orphans | ForEach-Object { Write-Host "orphan: $_" }
+        throw "Generated bridge types in $GeneratedDir have no Rust type that exports them (listed above). Remove the stale file in the same commit that renames or removes the Rust type."
+    }
+}
+
 function Invoke-WorktreeStorageAudit {
     $auditScript = Join-Path $PSScriptRoot "worktree-storage.ps1"
     Write-Host ""
@@ -42,16 +118,16 @@ function Invoke-WorktreeStorageAudit {
     }
 }
 
-# Hosted pr-check slice (-Slice ci): mirrors .github/workflows/pr-check.yml
-# step for step (workspace-wide fmt/clippy/test, frozen frontend install,
-# frontend lint/rule tests/build).
+# Hosted PR checks plus local checks for GitHub writes, lint and bridge exports.
 if ($Slice -eq 'ci') {
     Push-Location $RepoRoot
     try {
         Invoke-Step "CircleCI helper tests" "powershell.exe" @("-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "scripts\circleci-pr.tests.ps1")
         Invoke-Step "Rust format check" "cargo" @("fmt", "--all", "--check")
+        Invoke-Step "GitHub write-safety tests" (Resolve-GitBash) @("scripts/gh-safe.tests.sh")
         Invoke-Step "Rust clippy (workspace)" "cargo" @("clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
         Invoke-Step "Rust tests (workspace)" "cargo" @("test", "--workspace")
+        Assert-GeneratedBindingsClean
         Invoke-Step "Frontend install" "pnpm" @("--dir", "apps\desktop-tauri", "install", "--frozen-lockfile")
         Invoke-Step "Third-party notices freshness" "pnpm" @("--dir", "apps\desktop-tauri", "run", "notices:check")
         Invoke-Step "Frontend Oxlint" "pnpm" @("--dir", "apps\desktop-tauri", "run", "lint")
@@ -77,7 +153,7 @@ Push-Location $RepoRoot
 try {
     . (Join-Path $PSScriptRoot "worktree-env.ps1") -RepoRoot $RepoRoot
     Invoke-WorktreeStorageAudit
-    Invoke-Step "GitHub write-safety tests" "bash" @("scripts/gh-safe.tests.sh")
+    Invoke-Step "GitHub write-safety tests" (Resolve-GitBash) @("scripts/gh-safe.tests.sh")
     if ($All -or $Format) {
         Invoke-Step "Rust format" "cargo" @("fmt", "--all", "--check")
     }

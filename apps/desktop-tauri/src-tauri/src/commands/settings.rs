@@ -4,11 +4,13 @@ use super::*;
 
 /// Partial settings update — every field is optional so the frontend can
 /// send only what changed.
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "../../src/types/generated/", optional_fields)]
 #[serde(default, rename_all = "camelCase")]
 pub struct SettingsUpdate {
     pub preferred_currency_code: Option<String>,
     pub enabled_providers: Option<Vec<String>>,
+    #[ts(optional, type = "number")]
     pub refresh_interval_secs: Option<u64>,
     pub adaptive_refresh: Option<bool>,
     pub refresh_all_providers_on_menu_open: Option<bool>,
@@ -109,6 +111,12 @@ pub struct SettingsUpdate {
     /// empty list clears it.
     #[serde(rename = "openAiModelRateLimits")]
     pub openai_model_rate_limits: Option<Vec<ModelRateLimitSnapshot>>,
+    /// OpenAI API: organization for the legacy balance request; `""` clears it.
+    #[serde(rename = "openAiOrganizationId")]
+    pub openai_organization_id: Option<String>,
+    /// WorkBuddy: User-Agent sent with manual cookies, saved as typed; `""` clears it.
+    #[serde(rename = "workBuddyUserAgent")]
+    pub workbuddy_user_agent: Option<String>,
     pub disable_keychain_access: Option<bool>,
     /// Map of provider CLI name → metric preference label.
     pub provider_metrics: Option<std::collections::HashMap<String, String>>,
@@ -165,6 +173,8 @@ impl SettingsUpdate {
             || self.claude_allow_reading_claude_code_credentials.is_some()
             || self.codex_openai_web_extras.is_some()
             || self.openai_live_usage_enabled.is_some()
+            || self.openai_organization_id.is_some()
+            || self.workbuddy_user_agent.is_some()
             || self.codex_external_oauth_sources_allowed.is_some()
             || self.alibaba_token_plan_region.is_some()
             || self.copilot_seat_credit_entitlement.is_some()
@@ -273,6 +283,12 @@ impl SettingsUpdate {
     ) -> Result<Self, String> {
         if let Some(v) = self.openai_live_usage_enabled {
             settings.set_live_usage_enabled(ProviderId::OpenAIApi, v);
+        }
+        if let Some(v) = self.openai_organization_id.as_deref() {
+            settings.set_organization_id(ProviderId::OpenAIApi, v);
+        }
+        if let Some(v) = self.workbuddy_user_agent.as_deref() {
+            settings.set_manual_user_agent(ProviderId::WorkBuddy, v);
         }
         if let Some(rows) = self.openai_model_rate_limits.as_deref() {
             let limits = super::openai_live::validated_model_rate_limits(rows)?;

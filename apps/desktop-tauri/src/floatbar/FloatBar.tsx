@@ -8,7 +8,6 @@ import {
   type CSSProperties,
   type MouseEvent,
 } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useFormattedResetTime } from "../hooks/useFormattedResetTime";
 import { useLocale } from "../hooks/useLocale";
@@ -34,7 +33,9 @@ import type {
   ProviderUsageSnapshot,
   RateWindowSnapshot,
 } from "../types/bridge";
-import { FLOAT_BAR_CONFIG_CHANGED_EVENT, resizeFloatBar } from "./api";
+import { resizeFloatBar } from "./api";
+import { useTauriEvent } from "../hooks/useTauriEvent";
+import { EVENTS } from "../types/generated/bridgeNames";
 import "./FloatBar.css";
 
 /**
@@ -119,7 +120,7 @@ function selectFloatBarUsageSlots(provider: ProviderUsageSnapshot): UsageSlots {
     if (!window || window.isInformational) continue;
     const cadence =
       window.windowMinutes == null
-        ? cadenceFromLabel(label)
+        ? cadenceFromLabel(label ?? undefined)
         : cadenceFromMinutes(window.windowMinutes);
     if (cadence && !slots[cadence]) slots[cadence] = window;
   }
@@ -883,14 +884,13 @@ export default function FloatBar({ state }: { state: BootstrapState }) {
     return () => clearInterval(id);
   }, [settings.refreshIntervalSecs, settings.lowPowerMode]);
 
-  useEffect(() => {
-    const unlisten = listen(FLOAT_BAR_CONFIG_CHANGED_EVENT, () => {
+  useTauriEvent(
+    EVENTS.FLOAT_BAR_CONFIG_CHANGED,
+    () => {
       void getSettingsSnapshot().then(setSettings).catch(() => {});
-    });
-    return () => {
-      void unlisten.then((fn) => fn());
-    };
-  }, []);
+    },
+    [],
+  );
 
   // Orientation flips re-lay-out the bar without recreating the window.
   const orientation: "horizontal" | "vertical" =

@@ -76,6 +76,7 @@ import TrayPanel from "./TrayPanel";
 import { LocaleProvider } from "../i18n/LocaleProvider";
 import { TEST_PROVIDER_CATALOG } from "../test/providerCatalog";
 import { buildBundle } from "../test/localeHarness";
+import { makeSettings } from "../test/fixtures";
 import type {
   BootstrapState,
   ProviderCatalogEntry,
@@ -93,6 +94,12 @@ function rateWindow(used: number) {
     isExhausted: false,
     reservePercent: null,
     reserveDescription: null,
+    isInformational: false,
+    descriptionIsDetail: false,
+    reserveWillLastToReset: false,
+    reserveEtaSeconds: null,
+    pace: null,
+    monthlyLimitBlock: null,
   };
 }
 
@@ -103,6 +110,12 @@ function provider(id: string, displayName: string, used = 20): ProviderUsageSnap
     primary: rateWindow(used),
     selectedMetric: rateWindow(used),
     primaryLabel: "Monthly",
+    secondaryLabel: null,
+    tertiaryLabel: null,
+    accountLabel: null,
+    subscription: null,
+    hasSuccessfulClaudeCliQuota: false,
+    wayfinderUsage: null,
     secondary: null,
     modelSpecific: null,
     tertiary: null,
@@ -115,6 +128,8 @@ function provider(id: string, displayName: string, used = 20): ProviderUsageSnap
     error: null,
     errorState: "ready",
     pace: null,
+    secondaryPace: null,
+    tertiaryPace: null,
     accountOrganization: null,
     trayStatusLabel: null,
     fetchDurationMs: null,
@@ -134,7 +149,7 @@ function providerWithThreeQuotaWindows(
 }
 
 function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
-  return {
+  return makeSettings({
     enabledProviders: ["codex", "claude"],
     refreshIntervalSecs: 300,
     adaptiveRefresh: false,
@@ -230,7 +245,7 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
     costSummaryDisplayStyle: "compact",
     providerAccentColors: {},
     ...overrides,
-  };
+  });
 }
 
 function bootstrap(
@@ -255,6 +270,7 @@ function overviewCatalog(count: number): ProviderCatalogEntry[] {
     id,
     displayName,
     cookieDomain: null,
+    cliAliases: [],
   }));
 }
 
@@ -341,7 +357,7 @@ describe("TrayPanel provider grid", () => {
       releaseUrl: null,
       canDownload: false,
       canApply: false,
-      lastCheckedAt: null,
+      lastCheckedAtMs: null,
     });
     tauriMocks.getProviderChartData.mockResolvedValue({
       providerId: "codex",
@@ -1044,11 +1060,11 @@ describe("TrayPanel provider grid", () => {
 
   it("renders providers in settings catalog order instead of fetch completion order", async () => {
     const catalog: ProviderCatalogEntry[] = [
-      { id: "codex", displayName: "Codex", cookieDomain: null },
-      { id: "claude", displayName: "Claude", cookieDomain: null },
-      { id: "cursor", displayName: "Cursor", cookieDomain: null },
-      { id: "factory", displayName: "Factory", cookieDomain: null },
-      { id: "gemini", displayName: "Gemini", cookieDomain: null },
+      { id: "codex", displayName: "Codex", cookieDomain: null, cliAliases: [] },
+      { id: "claude", displayName: "Claude", cookieDomain: null, cliAliases: [] },
+      { id: "cursor", displayName: "Cursor", cookieDomain: null, cliAliases: [] },
+      { id: "factory", displayName: "Factory", cookieDomain: null, cliAliases: [] },
+      { id: "gemini", displayName: "Gemini", cookieDomain: null, cliAliases: [] },
     ];
     const providers = [
       provider("gemini", "Gemini", 10),
@@ -1659,7 +1675,7 @@ describe("TrayPanel overview account rows", () => {
       releaseUrl: null,
       canDownload: false,
       canApply: false,
-      lastCheckedAt: null,
+      lastCheckedAtMs: null,
     });
     tauriMocks.getLocaleStrings.mockResolvedValue(buildBundle({ ActionRefresh: "Refresh" }));
     tauriMocks.updateSettings.mockResolvedValue(settings());
