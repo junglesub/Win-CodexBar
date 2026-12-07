@@ -14,6 +14,15 @@ export interface UsageSourcePolicy {
 }
 
 const POLICIES: Readonly<Record<string, UsageSourcePolicy>> = {
+  claude: {
+    options: [
+      { value: "auto", label: "Auto", labelKey: "ProviderSourceAutoShort", description: "Chooses a usage source based on the available credentials and Claude Code." },
+      { value: "cli", label: "CLI", labelKey: "ProviderSourceCliShort", description: "Reads subscription limits from the signed-in Claude Code CLI using /usage." },
+      { value: "oauth", label: "OAuth", labelKey: "ProviderSourceOauthShort", description: "Queries subscription usage with Claude OAuth credentials." },
+      { value: "web", label: "Web", labelKey: "ProviderSourceWebShort", description: "Reads subscription usage with the configured Claude web session." },
+    ],
+    hideCookieSourceValues: ["cli"],
+  },
   grok: {
     options: [
       { value: "auto", label: "Auto", description: "Tries the local Grok login first, then browser cookies." },

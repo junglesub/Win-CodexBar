@@ -498,6 +498,19 @@ When credential reading is disabled, active-account status is unknown and every
 saved account remains switchable. The list does not open ambient credential or
 identity files. Explicitly selecting the already-current account is a no-op.
 
+In **Settings → Providers → Claude → Connection → Usage Source**, select
+**CLI** to use the signed-in Claude Code CLI. The selection takes effect on
+the next usage refresh and reports errors from `/usage` directly. To
+distinguish CLI discovery from a failed probe, check
+`claude --version` and run `codexbar-cli usage -p claude --source cli --verbose`
+from the same PowerShell session.
+
+If the probe still sees Claude Code's **Quick safety check** after its trust
+preflight, it reports that workspace trust is required. Open Claude Code from
+`%LOCALAPPDATA%\CodexBar\claude-usage-probe`, verify the folder is the local
+CodexBar probe directory, and approve it only if you trust it. Run `/usage` in
+that session to verify that the plan limits appear, then exit and refresh CodexBar.
+
 ## Grok accounts
 
 In **Settings → Providers → Grok → Grok accounts**, use **Save current

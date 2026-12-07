@@ -17,6 +17,18 @@ pub fn build_fetch_context(
     api_keys: &ApiKeys,
     token_account: Option<&TokenAccount>,
 ) -> FetchContext {
+    let usage_source = SourceMode::parse(settings.usage_source(id)).unwrap_or_default();
+    // Explicit Claude CLI uses the signed-in CLI account even when a cookie
+    // or token account is saved for another source.
+    if id == ProviderId::Claude && usage_source == SourceMode::Cli {
+        return FetchContext {
+            source_mode: SourceMode::Cli,
+            optional_details_enabled: settings.optional_details_enabled(id),
+            live_usage_enabled: settings.live_usage_enabled(id),
+            ..FetchContext::default()
+        };
+    }
+
     let provider = instantiate_provider(id);
     let cookie_source = settings.cookie_source(id);
     let stored_cookie = cookies.get(id.cli_name()).map(|s| s.to_string());
@@ -34,7 +46,6 @@ pub fn build_fetch_context(
         .as_ref()
         .and_then(|override_data| override_data.env_override.as_ref());
     let active_token_api_key = active_token_env.and_then(|env| env.values().next().cloned());
-    let usage_source = SourceMode::parse(settings.usage_source(id)).unwrap_or_default();
     let token_account_kind = token_override.as_ref().map(|account| account.kind);
     // Selected token-account key overrides a stored provider apiKey (upstream #2271 / #1183).
     let api_key = active_token_api_key.clone().or(stored_api_key);
