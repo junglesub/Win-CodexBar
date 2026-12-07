@@ -20,7 +20,7 @@ mod quota_summary;
 mod remote;
 
 use legacy_status::UserStatusResponse;
-use offline_reason::LiveFailure;
+use offline_reason::{INCOMPLETE_LOCAL_STATUS_MESSAGE, LiveFailure};
 #[cfg(test)]
 use remote::{RemoteFetcher, RemoteTransport};
 
@@ -44,8 +44,8 @@ use std::time::Duration;
 use std::time::Instant;
 
 use crate::core::{
-    FetchContext, Provider, ProviderError, ProviderFetchResult, ProviderId, RateWindow, SourceMode,
-    UsageSnapshot,
+    FetchContext, LastGoodFailurePolicy, Provider, ProviderError, ProviderFetchResult, ProviderId,
+    RateWindow, SourceMode, UsageSnapshot,
 };
 
 const AGY_NOT_FOUND_MESSAGE: &str =
@@ -513,10 +513,14 @@ impl AntigravityProvider {
                 }
                 Ok(None) => {}
                 Err(error) => {
-                    tracing::debug!(
+                    // The remaining local payload is a 3P-only placeholder
+                    // (e.g. Claude at 100%) that would overwrite the last good
+                    // Gemini lanes. Fail instead so the shell keeps them.
+                    tracing::warn!(
                         %error,
-                        "Antigravity structured CLI upgrade failed; keeping local GetUserStatus"
+                        "Antigravity structured CLI upgrade failed; not publishing incomplete local GetUserStatus"
                     );
+                    return Err(LiveFailure::incomplete_local_status());
                 }
             }
         }
@@ -794,6 +798,9 @@ impl AntigravityProvider {
     {
         match self.resolve_live_runtime(local_result, cli_fallback).await {
             Ok(result) => Ok(result),
+            // Live data exists but was incomplete: keep the last good live
+            // snapshot rather than swapping in offline history.
+            Err(failure) if failure.is_incomplete_local_status() => Err(failure.into_error()),
             Err(failure) => Self::resolve_probe_failure(failure, offline),
         }
     }
@@ -811,6 +818,9 @@ impl AntigravityProvider {
         let (mut failure, allow_managed_runtime) = match local_result {
             Ok(Some(result)) => return Ok(result),
             Ok(None) => (None, true),
+            // The CLI already ran (and failed) for this refresh; do not run
+            // it or the reachability probe a second time.
+            Err(error) if error.is_incomplete_local_status() => return Err(error),
             Err(error) => {
                 if !error.is_auth_required() {
                     tracing::debug!(%error, "Antigravity local probe failed");
@@ -972,6 +982,17 @@ impl Provider for AntigravityProvider {
 
     fn id(&self) -> ProviderId {
         ProviderId::Antigravity
+    }
+
+    /// An incomplete local status (Gemini omitted, CLI upgrade failed) is a
+    /// transient miss between good CLI refreshes: keep the last good snapshot
+    /// once, then surface the error if it repeats.
+    fn last_good_failure_policy(&self, error: &str) -> LastGoodFailurePolicy {
+        if error.contains(INCOMPLETE_LOCAL_STATUS_MESSAGE) {
+            LastGoodFailurePolicy::PreserveOnceThenSurface
+        } else {
+            LastGoodFailurePolicy::Replace
+        }
     }
 
     async fn fetch_usage(&self, ctx: &FetchContext) -> Result<ProviderFetchResult, ProviderError> {

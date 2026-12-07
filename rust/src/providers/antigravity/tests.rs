@@ -2,6 +2,7 @@ use super::legacy_status::{
     ModelFamily, UserStatus, canonical_model_id, classify_model, parse_user_status,
     resolve_plan_name,
 };
+use super::offline_reason::LiveFailureReason;
 use super::*;
 use std::sync::{
     Arc,
@@ -972,6 +973,49 @@ async fn legacy_status_without_gemini_keeps_local_when_cli_unavailable() {
 
     assert_eq!(result.source_label, "local");
     assert_eq!(result.usage.primary.used_percent, 0.0);
+}
+
+#[tokio::test]
+async fn legacy_status_without_gemini_fails_when_cli_upgrade_fails() {
+    let response = make_response(vec![("Claude Opus 5.5 (High)", 1.0)]);
+
+    let failure = AntigravityProvider::resolve_legacy_status_or_cli(response, || async {
+        Err(LiveFailure::cannot_connect("offline"))
+    })
+    .await
+    .expect_err("a failed CLI upgrade must not publish the 3P-only placeholder");
+
+    assert!(failure.is_incomplete_local_status());
+    assert_eq!(failure.reason(), LiveFailureReason::IncompleteLocalStatus);
+}
+
+#[tokio::test]
+async fn incomplete_local_status_skips_cli_retry_and_offline_history() {
+    let (result, cli_ran) = run_fallback(
+        Err(LiveFailure::incomplete_local_status()),
+        Ok(Some(structured_cli_result())),
+        Some(offline_result()),
+    )
+    .await;
+
+    assert!(!cli_ran, "the CLI already failed for this refresh");
+    let error = result.expect_err("incomplete local status must surface as a failure");
+    assert!(error.to_string().contains(INCOMPLETE_LOCAL_STATUS_MESSAGE));
+}
+
+#[test]
+fn incomplete_local_status_preserves_last_good_once() {
+    let provider = AntigravityProvider::new();
+    assert_eq!(
+        provider.last_good_failure_policy_for_error(
+            &LiveFailure::incomplete_local_status().into_error()
+        ),
+        LastGoodFailurePolicy::PreserveOnceThenSurface
+    );
+    assert_eq!(
+        provider.last_good_failure_policy_for_error(&ProviderError::Other("boom".into())),
+        LastGoodFailurePolicy::Replace
+    );
 }
 
 #[tokio::test]
