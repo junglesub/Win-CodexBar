@@ -264,6 +264,13 @@ export default function FloatBarSettingsSection({ settings, saving, set }: Setti
       </Field>
       <SettingToggle
         ctl={ctl}
+        field="floatBarBatteryFullPercent"
+        label={t("FloatBarBatteryFullPercentLabel")}
+        description={t("FloatBarBatteryFullPercentHelper")}
+        disabled={batterySlotsDisabled}
+      />
+      <SettingToggle
+        ctl={ctl}
         field="floatBarPaceTextColor"
         label={t("FloatBarPaceTextColorLabel")}
         description={t("FloatBarPaceTextColorHelper")}

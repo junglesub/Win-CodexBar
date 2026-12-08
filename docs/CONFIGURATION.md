@@ -559,6 +559,13 @@ slots from a battery to a number when the unrounded remaining quota is at or
 below the configured percentage. The default (`-1`) disables this switch. The
 number is rounded and follows the used/remaining display setting.
 
+When `float_bar_battery_full_percent` is `true` (default `false`), any
+measured battery-styled slot (5h, weekly, monthly, or cadence-less fallback)
+for any provider switches from a battery cell to the same numeric display when
+the underlying quota is exactly `100%` remaining (`0%` used). Rounded-to-100%,
+unknown, stale/cached-as-current (`quotaRefreshFailed`), and placeholder
+(`isPlaceholder`) quotas stay as battery cells.
+
 The battery fill and the percentage text use the same warning colors. With the
 default usage thresholds (`70%` high, `90%` critical), amber starts at `30%`
 remaining and red starts at `10%` remaining, including both boundaries. With a

@@ -96,6 +96,7 @@ export function makeSettings(overrides: Partial<SettingsSnapshot> = {}): Setting
     floatBarBatteryStyle: false,
     floatBarBatterySlots: [],
     floatBarBatteryLowPercent: -1,
+    floatBarBatteryFullPercent: false,
     floatBarPaceTextColor: false,
     floatBarPaceTimeDelta: false,
     floatBarShowRemaining: false,

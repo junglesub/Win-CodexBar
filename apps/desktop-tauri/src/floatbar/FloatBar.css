@@ -176,6 +176,10 @@ body.floatbar-window #root {
   font-variant-numeric: tabular-nums;
 }
 .floatbar__metric {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(2px * var(--floatbar-scale, 1));
   min-width: 2.4em;
   text-align: center;
 }
@@ -265,9 +269,10 @@ body.floatbar-window #root {
   opacity: 0.75;
   flex-shrink: 0;
 }
-/* Inline reset countdown beside the battery cell. The battery metric row is a
- * flex container, so a bare text node there loses its leading space and keeps
- * only the 2px item gap — give the countdown its own explicit scaled gap. */
+/* Inline reset countdown beside the battery cell or numeric fallback. Both
+ * metric layouts are flex containers, so a bare space loses its width there —
+ * give the countdown its own explicit scaled gap. */
+.floatbar__metric-reset,
 .floatbar__battery-reset {
   margin-left: calc(1px * var(--floatbar-scale, 1));
 }

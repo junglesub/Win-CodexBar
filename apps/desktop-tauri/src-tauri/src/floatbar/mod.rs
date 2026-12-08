@@ -130,6 +130,7 @@ pub struct SettingsPatch {
     pub battery_style: Option<bool>,
     pub battery_slots: Option<Vec<String>>,
     pub battery_low_percent: Option<i32>,
+    pub battery_full_percent: Option<bool>,
     pub pace_text_color: Option<bool>,
     pub pace_time_delta: Option<bool>,
     pub show_remaining: Option<bool>,
@@ -157,6 +158,7 @@ impl SettingsPatch {
             && self.battery_style.is_none()
             && self.battery_slots.is_none()
             && self.battery_low_percent.is_none()
+            && self.battery_full_percent.is_none()
             && self.pace_text_color.is_none()
             && self.pace_time_delta.is_none()
             && self.show_remaining.is_none()
@@ -225,6 +227,9 @@ impl SettingsPatch {
         if let Some(v) = self.battery_low_percent {
             settings.float_bar_battery_low_percent =
                 codexbar::settings::clamp_float_bar_battery_low_percent(v);
+        }
+        if let Some(v) = self.battery_full_percent {
+            settings.float_bar_battery_full_percent = v;
         }
         if let Some(v) = self.pace_text_color {
             settings.float_bar_pace_text_color = v;

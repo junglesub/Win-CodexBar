@@ -379,6 +379,8 @@ pub(super) struct RawSettings {
     #[serde(default = "default_float_bar_battery_low_percent")]
     float_bar_battery_low_percent: i32,
     #[serde(default)]
+    float_bar_battery_full_percent: bool,
+    #[serde(default)]
     float_bar_pace_text_color: bool,
     #[serde(default)]
     float_bar_pace_time_delta: bool,
@@ -552,6 +554,7 @@ impl Default for RawSettings {
             float_bar_battery_style: s.float_bar_battery_style,
             float_bar_battery_slots: s.float_bar_battery_slots,
             float_bar_battery_low_percent: s.float_bar_battery_low_percent,
+            float_bar_battery_full_percent: s.float_bar_battery_full_percent,
             float_bar_pace_text_color: s.float_bar_pace_text_color,
             float_bar_pace_time_delta: s.float_bar_pace_time_delta,
             float_bar_show_remaining: s.float_bar_show_remaining,
@@ -939,6 +942,7 @@ impl From<RawSettings> for Settings {
             float_bar_battery_low_percent: clamp_float_bar_battery_low_percent(
                 raw.float_bar_battery_low_percent,
             ),
+            float_bar_battery_full_percent: raw.float_bar_battery_full_percent,
             float_bar_pace_text_color: raw.float_bar_pace_text_color,
             float_bar_pace_time_delta: raw.float_bar_pace_time_delta,
             float_bar_show_remaining: raw.float_bar_show_remaining,

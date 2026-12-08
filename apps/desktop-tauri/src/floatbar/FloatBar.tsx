@@ -419,6 +419,7 @@ function UsageMetric({
   label,
   batteryEnabled = false,
   batteryLowPercent = -1,
+  batteryFullFallback = false,
   paceBucket = null,
   paceTextColor = false,
   showRemaining = false,
@@ -436,6 +437,8 @@ function UsageMetric({
   batteryEnabled?: boolean;
   /** Remaining % below which battery cells fall back to numbers. -1 disables. */
   batteryLowPercent?: number;
+  /** When true, an exact 100% remaining measured quota falls back to a number. */
+  batteryFullFallback?: boolean;
   /** Personal: pace bucket tinting the number when enabled and not a battery. */
   paceBucket?: PaceCategory | null;
   /** Personal: use the pace bucket color instead of the threshold tone. */
@@ -474,8 +477,24 @@ function UsageMetric({
     batteryLowPercent >= 0 &&
     batteryValue != null &&
     batteryValue <= batteryLowPercent;
+  const rawUsed = rateWindow?.usedPercent;
+  const exactFullRemaining =
+    batteryFullFallback &&
+    rateWindow != null &&
+    !rateWindow.isPlaceholder &&
+    !rateWindow.isInformational &&
+    !rateWindow.isExhausted &&
+    rawUsed != null &&
+    Number.isFinite(rawUsed) &&
+    rawUsed === 0 &&
+    batteryValue === 100;
   const isBattery =
-    batteryEnabled && batteryValue != null && !providerError && !hidePercent && !lowRemaining;
+    batteryEnabled &&
+    batteryValue != null &&
+    !providerError &&
+    !hidePercent &&
+    !lowRemaining &&
+    !exactFullRemaining;
   const percentText =
     displayValue == null || providerError ? "—" : `${Math.round(displayValue)}%`;
   const inlineReset =
@@ -599,6 +618,7 @@ function ProviderPill({
   showRemaining,
   batterySlots,
   batteryLowPercent = -1,
+  batteryFullPercent = false,
   paceTextColor = false,
   paceTimeDelta = false,
   preference,
@@ -623,6 +643,8 @@ function ProviderPill({
   batterySlots?: readonly string[];
   /** Remaining % below which battery cells fall back to numbers. -1 disables. */
   batteryLowPercent?: number;
+  /** Show numeric quota when remaining is exactly 100%. */
+  batteryFullPercent?: boolean;
   /** Personal: tint non-battery numbers with the pace bucket color. */
   paceTextColor?: boolean;
   /** Personal: show hover pace deltas as time ahead/behind. */
@@ -639,6 +661,11 @@ function ProviderPill({
   const hasError = Boolean(provider.error);
   const batteryEnabledFor = (slot: FloatBarBatterySlot) =>
     batteryStyle && isBatterySlotEnabled(batterySlots, slot);
+  const allowsFullFallback =
+    batteryFullPercent &&
+    !hasError &&
+    !provider.quotaRefreshFailed &&
+    !provider.quotaEstimated;
   // Personal: only lanes with quota render (with separators between them).
   const presentCadences = USAGE_CADENCES.filter(
     (cadence): cadence is UsageCadence => slots[cadence] !== null,
@@ -790,6 +817,7 @@ function ProviderPill({
             label={fallbackLabel}
             batteryEnabled={batteryEnabledFor("fallback")}
             batteryLowPercent={batteryLowPercent}
+            batteryFullFallback={allowsFullFallback}
             paceBucket={paceBucketFor(fallback.window)}
             paceTextColor={paceTextColor}
             showRemaining={showRemaining}
@@ -810,6 +838,7 @@ function ProviderPill({
                 critUsage={critUsage}
                 batteryEnabled={batteryEnabledFor(cadence)}
                 batteryLowPercent={batteryLowPercent}
+                batteryFullFallback={allowsFullFallback}
                 paceBucket={paceBucketFor(slots[cadence])}
                 paceTextColor={paceTextColor}
                 showRemaining={showRemaining}
@@ -910,6 +939,7 @@ export default function FloatBar({ state }: { state: BootstrapState }) {
   const remainingSuffix = t("FloatBarRemainingSuffix");
   const batterySlots = settings.floatBarBatterySlots ?? [];
   const batteryLowPercent = settings.floatBarBatteryLowPercent ?? -1;
+  const batteryFullPercent = settings.floatBarBatteryFullPercent ?? false;
   const paceTextColor = settings.floatBarPaceTextColor ?? false;
   const paceTimeDelta = settings.floatBarPaceTimeDelta ?? false;
   const followProviderOrder = settings.floatBarFollowProviderOrder;
@@ -1052,6 +1082,7 @@ export default function FloatBar({ state }: { state: BootstrapState }) {
     settings.floatBarBatteryStyle,
     batterySlots,
     batteryLowPercent,
+    batteryFullPercent,
     settings.resetTimeRelative,
     showRemaining,
   ]);
@@ -1125,6 +1156,7 @@ export default function FloatBar({ state }: { state: BootstrapState }) {
               showRemaining={showRemaining}
               batterySlots={batterySlots}
               batteryLowPercent={batteryLowPercent}
+              batteryFullPercent={batteryFullPercent}
               paceTextColor={paceTextColor}
               paceTimeDelta={paceTimeDelta}
               preference={settings.providerMetrics[p.providerId]}

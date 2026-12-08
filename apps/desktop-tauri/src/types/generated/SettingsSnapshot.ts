@@ -44,7 +44,7 @@ floatBarHidePercentWhenExhausted: boolean, floatBarExhaustedClockTime: boolean, 
 /**
  * Personal: battery-cell rendering for the pill percentages.
  */
-floatBarBatteryStyle: boolean, floatBarBatterySlots: Array<string>, floatBarBatteryLowPercent: number, 
+floatBarBatteryStyle: boolean, floatBarBatterySlots: Array<string>, floatBarBatteryLowPercent: number, floatBarBatteryFullPercent: boolean, 
 /**
  * Personal: pace tint / pace delta and remaining-vs-used pill text.
  */

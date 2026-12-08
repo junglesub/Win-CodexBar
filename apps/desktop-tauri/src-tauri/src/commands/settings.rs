@@ -141,6 +141,7 @@ pub struct SettingsUpdate {
     pub float_bar_battery_style: Option<bool>,
     pub float_bar_battery_slots: Option<Vec<String>>,
     pub float_bar_battery_low_percent: Option<i32>,
+    pub float_bar_battery_full_percent: Option<bool>,
     pub float_bar_pace_text_color: Option<bool>,
     pub float_bar_pace_time_delta: Option<bool>,
     pub float_bar_show_remaining: Option<bool>,
@@ -201,6 +202,7 @@ impl SettingsUpdate {
             || self.float_bar_battery_style.is_some()
             || self.float_bar_battery_slots.is_some()
             || self.float_bar_battery_low_percent.is_some()
+            || self.float_bar_battery_full_percent.is_some()
             || self.float_bar_pace_text_color.is_some()
             || self.float_bar_pace_time_delta.is_some()
             || self.float_bar_show_remaining.is_some()
@@ -708,6 +710,7 @@ impl SettingsUpdate {
             battery_style: self.float_bar_battery_style,
             battery_slots: self.float_bar_battery_slots.clone(),
             battery_low_percent: self.float_bar_battery_low_percent,
+            battery_full_percent: self.float_bar_battery_full_percent,
             pace_text_color: self.float_bar_pace_text_color,
             pace_time_delta: self.float_bar_pace_time_delta,
             show_remaining: self.float_bar_show_remaining,

@@ -1595,6 +1595,8 @@ locale_keys! {
     FloatBarBatterySlotFallback,
     FloatBarBatteryLowPercentLabel,
     FloatBarBatteryLowPercentHelper,
+    FloatBarBatteryFullPercentLabel,
+    FloatBarBatteryFullPercentHelper,
     FloatBarPaceTextColorLabel,
     FloatBarPaceTextColorHelper,
     FloatBarPaceTimeDeltaLabel,

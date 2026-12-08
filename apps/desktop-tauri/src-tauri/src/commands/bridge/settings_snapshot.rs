@@ -195,6 +195,7 @@ pub struct SettingsSnapshot {
     float_bar_battery_style: bool,
     float_bar_battery_slots: Vec<String>,
     float_bar_battery_low_percent: i32,
+    float_bar_battery_full_percent: bool,
     /// Personal: pace tint / pace delta and remaining-vs-used pill text.
     float_bar_pace_text_color: bool,
     float_bar_pace_time_delta: bool,
@@ -412,6 +413,7 @@ impl From<Settings> for SettingsSnapshot {
             float_bar_battery_style: settings.float_bar_battery_style,
             float_bar_battery_slots: settings.float_bar_battery_slots.clone(),
             float_bar_battery_low_percent: settings.float_bar_battery_low_percent,
+            float_bar_battery_full_percent: settings.float_bar_battery_full_percent,
             float_bar_pace_text_color: settings.float_bar_pace_text_color,
             float_bar_pace_time_delta: settings.float_bar_pace_time_delta,
             float_bar_show_remaining: settings.float_bar_show_remaining,

@@ -150,6 +150,7 @@ const ALLOWED_PREFERENCES: &[(&str, Validator)] = &[
     ("float_bar_battery_style", typed::<bool>),
     ("float_bar_battery_slots", battery_slots),
     ("float_bar_battery_low_percent", battery_low_percent),
+    ("float_bar_battery_full_percent", typed::<bool>),
     ("float_bar_pace_text_color", typed::<bool>),
     ("float_bar_pace_time_delta", typed::<bool>),
     ("float_bar_show_remaining", typed::<bool>),

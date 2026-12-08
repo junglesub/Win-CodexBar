@@ -1761,6 +1761,123 @@ describe("FloatBar", () => {
       expect(screen.getByRole("meter")).toHaveAttribute("aria-valuenow", "11");
     });
 
+    it("keeps a full quota as a battery cell by default when full-percent opt-in is off", async () => {
+      const overrides = {
+        enabledProviders: ["antigravity", "claude", "codex", "cursor"],
+        floatBarBatteryStyle: true,
+        floatBarBatteryFullPercent: false,
+      };
+      tauriMocks.getCachedProviders.mockResolvedValue([
+        snapshot("antigravity", "Antigravity", 0),
+        snapshot("claude", "Claude", 0),
+        snapshot("codex", "Codex", 0),
+        snapshot("cursor", "Cursor", 0),
+      ]);
+      tauriMocks.getSettingsSnapshot.mockResolvedValue(settings(overrides));
+
+      const { container } = renderFloatBar(bootstrap(overrides));
+
+      await waitFor(() =>
+        expect(container.querySelectorAll(".floatbar__battery")).toHaveLength(4),
+      );
+      expect(screen.queryByText("0%")).not.toBeInTheDocument();
+      expect(screen.queryByText("100%")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { showRemaining: false, expected: "0%" },
+      { showRemaining: true, expected: "100%" },
+    ])(
+      "shows numeric $expected for exact 100% remaining quota across all slots (5h, weekly, monthly, fallback) and all providers",
+      async ({ showRemaining, expected }) => {
+        const overrides = {
+          enabledProviders: ["antigravity", "claude", "codex", "cursor"],
+          floatBarBatteryStyle: true,
+          floatBarBatteryFullPercent: true,
+          floatBarShowRemaining: showRemaining,
+          floatBarBatteryLowPercent: 10,
+        };
+        tauriMocks.getCachedProviders.mockResolvedValue([
+          snapshot("antigravity", "Antigravity", 0),
+          snapshot("claude", "Claude", 0, {
+            secondary: { used: 0 },
+            tertiary: { used: 0, windowMinutes: 40_320 },
+          }),
+          snapshot("codex", "Codex", 90),
+          snapshot("cursor", "Cursor", 0, {
+            primaryWindowMinutes: null,
+            primaryLabel: "Session",
+          }),
+        ]);
+        tauriMocks.getSettingsSnapshot.mockResolvedValue(settings(overrides));
+
+        const { container } = renderFloatBar(bootstrap(overrides));
+
+        // Antigravity 5h (1) + Claude 5h/weekly/monthly (3) + Cursor fallback (1) = 5 numeric full slots.
+        await waitFor(() =>
+          expect(screen.getAllByText(expected)).toHaveLength(5),
+        );
+        // Codex 90% used (10% remaining) still hits low-remaining fallback.
+        const lowText = showRemaining ? "10%" : "90%";
+        expect(screen.getByText(lowText).closest(".floatbar__metric")).toHaveClass(
+          "floatbar__metric--crit",
+        );
+        expect(container.querySelectorAll(".floatbar__battery")).toHaveLength(0);
+      },
+    );
+
+    it("does not trigger full-percent numeric display on rounded-to-100, unknown, stale, placeholder, or expired-reset non-zero slots", async () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(new Date("2026-08-18T12:00:00Z"));
+        const overrides = {
+          enabledProviders: ["antigravity", "claude", "codex"],
+          floatBarBatteryStyle: true,
+          floatBarBatteryFullPercent: true,
+        };
+        const staleClaude = {
+          ...snapshot("claude", "Claude", 0),
+          quotaRefreshFailed: true,
+        };
+        const placeholderCodex = snapshot("codex", "Codex", 0);
+        placeholderCodex.primary = { ...placeholderCodex.primary, isPlaceholder: true };
+        const roundedAntigravity = snapshot("antigravity", "Antigravity", 0.4, {
+          resetsAt: "2026-08-18T11:00:00Z",
+        });
+
+        tauriMocks.getCachedProviders.mockResolvedValue([
+          roundedAntigravity,
+          staleClaude,
+          placeholderCodex,
+        ]);
+        tauriMocks.getSettingsSnapshot.mockResolvedValue(settings(overrides));
+
+        const { container, unmount } = renderFloatBar(bootstrap(overrides));
+        await act(async () => vi.runOnlyPendingTimersAsync());
+
+        expect(container.querySelectorAll(".floatbar__battery")).toHaveLength(3);
+        expect(screen.queryByText("0%")).not.toBeInTheDocument();
+        unmount();
+
+        // Unknown (NaN) usedPercent also never triggers.
+        const unknownCodex = snapshot("codex", "Codex", Number.NaN);
+        const nextOverrides = {
+          ...overrides,
+          enabledProviders: ["codex"],
+        };
+        tauriMocks.getCachedProviders.mockResolvedValue([unknownCodex]);
+        tauriMocks.getSettingsSnapshot.mockResolvedValue(settings(nextOverrides));
+        const { container: secondContainer } = renderFloatBar(bootstrap(nextOverrides));
+        await act(async () => vi.runOnlyPendingTimersAsync());
+
+        expect(secondContainer.querySelectorAll(".floatbar__battery")).toHaveLength(1);
+        expect(screen.queryByText("0%")).not.toBeInTheDocument();
+        expect(screen.queryByText("100%")).not.toBeInTheDocument();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("renders percentage numbers when battery style is OFF", async () => {
       tauriMocks.getCachedProviders.mockResolvedValue([
         snapshot("codex", "Codex", 25),

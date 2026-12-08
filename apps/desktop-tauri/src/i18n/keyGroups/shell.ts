@@ -120,6 +120,8 @@ export const SHELL_LOCALE_KEYS = [
   "FloatBarBatterySlotFallback",
   "FloatBarBatteryLowPercentLabel",
   "FloatBarBatteryLowPercentHelper",
+  "FloatBarBatteryFullPercentLabel",
+  "FloatBarBatteryFullPercentHelper",
   "FloatBarPaceTextColorLabel",
   "FloatBarPaceTextColorHelper",
   "FloatBarPaceTimeDeltaLabel",

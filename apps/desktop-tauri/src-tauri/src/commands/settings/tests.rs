@@ -880,6 +880,7 @@ fn settings_snapshot_carries_every_personal_float_bar_field() {
         float_bar_battery_style: true,
         float_bar_battery_slots: vec!["weekly".to_string(), "fallback".to_string()],
         float_bar_battery_low_percent: 25,
+        float_bar_battery_full_percent: true,
         float_bar_pace_text_color: true,
         float_bar_pace_time_delta: true,
         float_bar_show_remaining: true,
@@ -901,6 +902,7 @@ fn settings_snapshot_carries_every_personal_float_bar_field() {
         serde_json::json!(["weekly", "fallback"])
     );
     assert_eq!(snapshot["floatBarBatteryLowPercent"], 25);
+    assert_eq!(snapshot["floatBarBatteryFullPercent"], true);
     assert_eq!(snapshot["floatBarPaceTextColor"], true);
     assert_eq!(snapshot["floatBarPaceTimeDelta"], true);
     assert_eq!(snapshot["floatBarShowRemaining"], true);

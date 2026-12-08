@@ -165,6 +165,7 @@
     "monthly"
   ],
   "floatBarBatteryLowPercent": 15,
+  "floatBarBatteryFullPercent": true,
   "floatBarPaceTextColor": true,
   "floatBarPaceTimeDelta": true,
   "floatBarShowRemaining": true,

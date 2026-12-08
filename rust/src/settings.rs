@@ -546,6 +546,11 @@ pub struct Settings {
     #[serde(default = "default_float_bar_battery_low_percent")]
     pub float_bar_battery_low_percent: i32,
 
+    /// When true, show a percentage number instead of a battery cell on any
+    /// slot when remaining quota is exactly 100%.
+    #[serde(default)]
+    pub float_bar_battery_full_percent: bool,
+
     /// Personal: tint Float Bar reset countdowns with the pace bucket color
     /// (slow/steady/racing/burning). Battery cells and percentage numbers
     /// keep the usage-threshold tone.
@@ -1048,6 +1053,7 @@ impl Default for Settings {
             float_bar_battery_style: false,
             float_bar_battery_slots: Vec::new(),
             float_bar_battery_low_percent: default_float_bar_battery_low_percent(),
+            float_bar_battery_full_percent: false,
             float_bar_pace_text_color: false,
             float_bar_pace_time_delta: false,
             float_bar_show_remaining: false,

@@ -327,4 +327,32 @@ describe("FloatBar settings", () => {
     );
     expect(screen.getByLabelText("ProviderWeeklyLabel")).toBeDisabled();
   });
+
+  it("persists the full percent checkbox independently and disables it when battery style is off", () => {
+    const set = vi.fn();
+    const { rerender } = render(
+      <FloatBarSettingsSection
+        settings={settings({ floatBarBatteryStyle: true })}
+        saving={false}
+        set={set}
+      />,
+    );
+
+    const checkbox = screen.getByLabelText("FloatBarBatteryFullPercentLabel");
+    expect(checkbox).not.toBeChecked();
+    expect(checkbox).toBeEnabled();
+
+    fireEvent.click(checkbox);
+    expect(set).toHaveBeenCalledWith({ floatBarBatteryFullPercent: true });
+
+    rerender(
+      <FloatBarSettingsSection
+        settings={settings({ floatBarBatteryStyle: false, floatBarBatteryFullPercent: true })}
+        saving={false}
+        set={set}
+      />,
+    );
+    expect(screen.getByLabelText("FloatBarBatteryFullPercentLabel")).toBeChecked();
+    expect(screen.getByLabelText("FloatBarBatteryFullPercentLabel")).toBeDisabled();
+  });
 });
