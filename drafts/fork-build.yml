@@ -1,0 +1,149 @@
+# DRAFT: not active. To use it, move it to .github/workflows/ on the fork's
+# default branch, decide the output branch, and retire upstream-sync.yml.
+#
+# Replaces the weekly "merge main into personal" PR: applies the patch stack
+# onto the latest upstream main, checks the result, and pushes it to a build
+# branch that the existing personal release build can publish from.
+name: Fork build
+
+on:
+  schedule:
+    # Monday 03:00 Asia/Seoul, same slot as the current upstream sync
+    - cron: "0 3 * * 1"
+      timezone: "Asia/Seoul"
+  push:
+    branches: [fork-main]
+    paths:
+      - "patches/**"
+      - "overlay/**"
+      - "fork/**"
+      - "scripts/apply-fork.sh"
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: Upstream ref to build (default main)
+        required: false
+        default: main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fork-build
+  cancel-in-progress: false
+
+env:
+  # Output branch. It is rebuilt from scratch every run (force-pushed), so
+  # it is never edited by hand. The release tag keeps old builds reachable.
+  BUILD_BRANCH: build/personal
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    outputs:
+      tree_sha: ${{ steps.apply.outputs.tree_sha }}
+      upstream_sha: ${{ steps.apply.outputs.upstream_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+
+      - name: Fetch upstream
+        run: |
+          git init -q tree
+          git -C tree remote add upstream https://github.com/nesszer/Win-CodexBar.git
+          git -C tree fetch -q upstream "${{ inputs.upstream_ref || 'main' }}"
+          git -C tree checkout -q --detach FETCH_HEAD
+
+      - name: Apply patches
+        id: apply
+        run: |
+          echo "upstream_sha=$(git -C tree rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if ! fork/scripts/apply-fork.sh tree 2> apply.err; then
+            cat apply.err
+            {
+              echo "### Patch stack does not apply"
+              echo
+              echo "Upstream: \`$(git -C tree rev-parse --short HEAD)\`"
+              echo
+              echo '```'
+              cat apply.err
+              echo '```'
+              echo
+              echo "Fix it locally with scripts/apply-fork.sh, export the patch, push to fork-main."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "tree_sha=$(git -C tree rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Store the build tree
+        run: git -C tree bundle create "$RUNNER_TEMP/tree.bundle" HEAD
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fork-tree
+          path: ${{ runner.temp }}/tree.bundle
+          retention-days: 3
+
+  verify:
+    needs: apply
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-tree
+      - name: Check out the build tree
+        run: git clone -q tree.bundle tree
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: tree/apps/desktop-tauri/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+      - name: Rust core tests
+        working-directory: tree
+        run: cargo test -p codexbar
+      - name: Frontend typecheck and tests
+        working-directory: tree/apps/desktop-tauri
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec tsc --noEmit
+          pnpm exec vitest run
+
+  windows:
+    needs: [apply, verify]
+    runs-on: windows-2025
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-tree
+      - name: Check out the build tree
+        run: git clone -q tree.bundle tree
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Desktop tests and generated bindings
+        working-directory: tree
+        shell: pwsh
+        run: |
+          cargo test -p codexbar-desktop-tauri
+          $drift = git status --porcelain -- apps/desktop-tauri/src/types/generated
+          if ($drift) {
+            Write-Host "::warning::Generated bindings differ from the patches; regenerate them in the patch that adds the field."
+            $drift
+          }
+
+  push-build:
+    needs: [apply, verify, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-tree
+      - name: Push the build branch
+        run: |
+          git clone -q tree.bundle tree
+          cd tree
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git push --force origin "HEAD:refs/heads/$BUILD_BRANCH"
+      # The release itself stays in personal-release.yml, pointed at
+      # $BUILD_BRANCH instead of personal (one-line trigger change).

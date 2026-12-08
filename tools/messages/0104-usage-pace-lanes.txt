@@ -1,0 +1,5 @@
+Show per-lane pace with elapsed and reset times
+
+Pace snapshots carry elapsed and reset-remaining seconds, and provider
+detail and usage snapshots expose per-lane labels and pace for the weekly
+and monthly lanes. Pushed usage updates also drop hidden Codex Spark rows.

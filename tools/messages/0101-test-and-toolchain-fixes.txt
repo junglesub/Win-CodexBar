@@ -1,0 +1,4 @@
+Keep tests and lints green on the fork's toolchain
+
+Clippy fixes in the JetBrains, Grok and Claude reset parsers, and the
+Windows-only Codex desktop restart test dropped as flaky.

@@ -1,0 +1,245 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: junglesub <junglesub@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:19:35 +0000
+Subject: [PATCH] Show pace for the monthly usage lane
+
+`codexbar usage` printed a pace line under the session and weekly lanes
+but not under the monthly (tertiary) lane, and the `pace` object in
+`usage --json`, `serve /usage` and the dashboard accounts payload left
+`tertiary` empty. The monthly lane now gets the same pace: a text line,
+a `tertiary` entry in the JSON pace object, and the dashboard's
+`pace.tertiary`. A lane without a length is read as 30 days.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JYUCUBkcwD8mwbjrqJvjA9
+---
+ docs/CLI.md                                   |  2 +-
+ rust/src/cli/serve/dashboard/snapshot.rs      | 13 ++++-
+ .../src/cli/serve/dashboard/snapshot_tests.rs | 31 ++++++++++++
+ rust/src/cli/usage/render.rs                  | 48 ++++++++++++++-----
+ rust/src/cli/usage_tests.rs                   | 30 ++++++++++++
+ 5 files changed, 109 insertions(+), 15 deletions(-)
+
+diff --git a/docs/CLI.md b/docs/CLI.md
+index e9497ced..ca9d7de9 100644
+--- a/docs/CLI.md
++++ b/docs/CLI.md
+@@ -256,7 +256,7 @@ The desktop app can run the same server for you from Settings > Advanced > HTTP
+ | `/metrics` | Prometheus text, only with `--metrics`. Otherwise `404`. |
+ | `/icons/<name>.svg` | Embedded provider icons. No auth. |
+ 
+-`/usage` fetches the selected providers at the same time. A successful row carries the same optional `pace` object as `usage --json` (`primary` and `secondary`, each with `stage`, `deltaPercent`, `expectedUsedPercent` and `willLastToReset`, following the weekly work-days setting). It is left out when neither window has a pace. Error rows carry the same `errorKind` and `signInUrl` as `usage --json`.
++`/usage` fetches the selected providers at the same time. A successful row carries the same optional `pace` object as `usage --json` (`primary`, `secondary` and `tertiary`, the monthly lane, each with `stage`, `deltaPercent`, `expectedUsedPercent` and `willLastToReset`, following the weekly work-days setting). It is left out when no window has a pace. Error rows carry the same `errorKind` and `signInUrl` as `usage --json`.
+ 
+ `--refresh-interval` sets how many seconds the dashboard snapshot is cached. Default 60.
+ 
+diff --git a/rust/src/cli/serve/dashboard/snapshot.rs b/rust/src/cli/serve/dashboard/snapshot.rs
+index 5194d0d6..b0a08c3b 100644
+--- a/rust/src/cli/serve/dashboard/snapshot.rs
++++ b/rust/src/cli/serve/dashboard/snapshot.rs
+@@ -554,9 +554,18 @@ fn make_pace(usage: &UsageSnapshot, weekly_work_days: Option<u8>) -> Option<Prov
+             .as_ref()
+             .and_then(|window| UsagePace::weekly(window, None, 10080, weekly_work_days))
+             .map(|pace| pace_payload(&pace)),
+-        tertiary: None,
++        tertiary: usage
++            .tertiary
++            .as_ref()
++            .and_then(|window| {
++                let window_minutes = window
++                    .window_minutes
++                    .unwrap_or(crate::core::MONTHLY_WINDOW_MINUTES);
++                UsagePace::weekly(window, None, window_minutes, weekly_work_days)
++            })
++            .map(|pace| pace_payload(&pace)),
+     };
+-    (payload.secondary.is_some()).then_some(payload)
++    (payload.secondary.is_some() || payload.tertiary.is_some()).then_some(payload)
+ }
+ 
+ /// Upstream `PacePayload` mapping: rounded percents, camelCase stage names.
+diff --git a/rust/src/cli/serve/dashboard/snapshot_tests.rs b/rust/src/cli/serve/dashboard/snapshot_tests.rs
+index ac3369ea..5c703418 100644
+--- a/rust/src/cli/serve/dashboard/snapshot_tests.rs
++++ b/rust/src/cli/serve/dashboard/snapshot_tests.rs
+@@ -800,6 +800,37 @@ mod tests {
+         assert!(accounts[1]["pace"].is_null());
+     }
+ 
++    #[test]
++    fn account_pace_covers_the_monthly_lane() {
++        let mut usage = UsageSnapshot::new(RateWindow::new(10.0));
++        let mut monthly = RateWindow::new(60.0);
++        monthly.resets_at = Some(Utc::now() + chrono::Duration::days(12));
++        monthly.window_minutes = Some(crate::core::MONTHLY_WINDOW_MINUTES);
++        usage.tertiary = Some(monthly);
++        let mut input = input(
++            vec![provider_envelope(Ok(fetch_result(3.0, None, None)))],
++            DashboardIdentity::Redacted,
++        );
++        input.collection.claude_accounts = Some(ClaudeAccountsInput {
++            incomplete: false,
++            accounts: Ok(vec![AccountFetchEnvelope {
++                id: "u1".to_string(),
++                label: "Main".to_string(),
++                active: true,
++                fetch: Ok(ProviderFetchResult::new(usage, "oauth")),
++            }]),
++        });
++        let accounts =
++            serde_json::to_value(build_snapshot(&input)).unwrap()["providers"][0]["accounts"]
++                .as_array()
++                .unwrap()
++                .clone();
++        let pace = &accounts[0]["pace"];
++        assert!(pace["secondary"].is_null());
++        assert!(pace["tertiary"]["stage"].is_string());
++        assert!(pace["tertiary"]["expectedUsedPercent"].is_number());
++    }
++
+     #[test]
+     fn cost_snapshot_from_fetch_does_not_leak_into_credits() {
+         let mut result = fetch_result(1.0, None, None);
+diff --git a/rust/src/cli/usage/render.rs b/rust/src/cli/usage/render.rs
+index 50c2e0b2..cd3a7280 100644
+--- a/rust/src/cli/usage/render.rs
++++ b/rust/src/cli/usage/render.rs
+@@ -90,7 +90,7 @@ pub fn render_json_result(
+ }
+ 
+ /// The optional `pace` object shared by `usage --json` rows and `serve`
+-/// `/usage` rows. `None` when neither lane yields a pace.
++/// `/usage` rows. `None` when no lane yields a pace.
+ pub(in crate::cli) fn usage_pace_json(
+     provider_id: ProviderId,
+     usage: &UsageSnapshot,
+@@ -121,11 +121,17 @@ pub(in crate::cli) fn usage_pace_json(
+             })
+         })
+         .map(pace_json);
++    let tertiary_pace = usage
++        .tertiary
++        .as_ref()
++        .and_then(|w| tertiary_lane_pace(provider_id, w, pace_work_days))
++        .map(pace_json);
+ 
+-    (primary_pace.is_some() || secondary_pace.is_some()).then(|| {
++    (primary_pace.is_some() || secondary_pace.is_some() || tertiary_pace.is_some()).then(|| {
+         serde_json::json!({
+             "primary": primary_pace,
+             "secondary": secondary_pace,
++            "tertiary": tertiary_pace,
+         })
+     })
+ }
+@@ -185,6 +191,21 @@ fn lane_pace(
+     lane_pace_at(provider, window, Utc::now(), pace_work_days, fallback)
+ }
+ 
++/// Pace for the monthly (tertiary) lane. A window without a length is read as
++/// a 30-day window, the cadence the tertiary lane carries.
++fn tertiary_lane_pace(
++    provider: ProviderId,
++    window: &RateWindow,
++    pace_work_days: Option<u8>,
++) -> Option<UsagePace> {
++    lane_pace(provider, window, pace_work_days, || {
++        let window_minutes = window
++            .window_minutes
++            .unwrap_or(crate::core::MONTHLY_WINDOW_MINUTES);
++        UsagePace::weekly(window, None, window_minutes, pace_work_days)
++    })
++}
++
+ /// Upstream `CLIRenderer.paceMinimumExpectedPercent`: reset-window pace is
+ /// hidden until at least 3% of the window is expected to be used.
+ const RESET_WINDOW_MINIMUM_EXPECTED_PERCENT: f64 = 3.0;
+@@ -320,11 +341,7 @@ fn append_usage_window_lines(
+             .and_then(|minutes| UsagePace::weekly(&usage.primary, None, minutes, pace_work_days))
+     });
+     if let Some(pace) = primary_pace {
+-        lines.push(format!(
+-            "  Pace:    {} {}",
+-            pace.stage.emoji(),
+-            pace.format_status()
+-        ));
++        append_pace_line(lines, &pace);
+     }
+     append_secondary_window_line(
+         lines,
+@@ -347,6 +364,9 @@ fn append_usage_window_lines(
+             _ => "Tertiary",
+         };
+         append_window_line(lines, label, tertiary, use_color);
++        if let Some(pace) = tertiary_lane_pace(provider, tertiary, pace_work_days) {
++            append_pace_line(lines, &pace);
++        }
+     }
+     for extra in &usage.extra_rate_windows {
+         if extra.usage_known {
+@@ -454,15 +474,19 @@ fn append_secondary_window_line(
+             UsagePace::weekly(secondary, None, window_minutes, pace_work_days)
+         });
+         if let Some(pace) = pace {
+-            lines.push(format!(
+-                "  Pace:    {} {}",
+-                pace.stage.emoji(),
+-                pace.format_status()
+-            ));
++            append_pace_line(lines, &pace);
+         }
+     }
+ }
+ 
++fn append_pace_line(lines: &mut Vec<String>, pace: &UsagePace) {
++    lines.push(format!(
++        "  Pace:    {} {}",
++        pace.stage.emoji(),
++        pace.format_status()
++    ));
++}
++
+ fn append_model_specific_line(
+     lines: &mut Vec<String>,
+     model_specific: Option<&RateWindow>,
+diff --git a/rust/src/cli/usage_tests.rs b/rust/src/cli/usage_tests.rs
+index 24c2eb70..6e2744f7 100644
+--- a/rust/src/cli/usage_tests.rs
++++ b/rust/src/cli/usage_tests.rs
+@@ -53,6 +53,36 @@ fn sample_swap_account() -> ClaudeSwapAccount {
+     }
+ }
+ 
++fn monthly_lane_result() -> ProviderFetchResult {
++    let tertiary = RateWindow::with_details(
++        60.0,
++        Some(crate::core::MONTHLY_WINDOW_MINUTES),
++        Some(chrono::Utc::now() + chrono::Duration::days(12)),
++        None,
++    );
++    fetch_result(UsageSnapshot::new(RateWindow::new(10.0)).with_tertiary(tertiary))
++}
++
++#[test]
++fn monthly_lane_renders_a_pace_line() {
++    let output =
++        render_text_with_status(ProviderId::Codex, &monthly_lane_result(), None, false, None);
++
++    let monthly = output.lines().position(|line| line.contains("Monthly:"));
++    let monthly = monthly.expect("monthly line");
++    assert!(
++        output.lines().nth(monthly + 1).unwrap().contains("Pace:"),
++        "{output}"
++    );
++}
++
++#[test]
++fn json_pace_includes_the_monthly_lane() {
++    let payload = render_json_result(ProviderId::Codex, monthly_lane_result(), None, None);
++
++    assert!(payload["pace"]["tertiary"]["expectedUsedPercent"].is_number());
++}
++
+ #[test]
+ fn claude_swap_json_payload_is_allow_listed() {
+     let payload = super::claude_swap::claude_swap_json_payload(&sample_swap_account(), None);

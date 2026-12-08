@@ -1,0 +1,6 @@
+Show the Float Bar as a three-slot used-quota strip
+
+Each provider pill shows 5h, weekly and monthly used percent with
+per-metric colour, a cadence-less fallback metric, inline reset
+countdowns, and opt-in background, battery-cell, remaining-percent and
+provider-order options in grouped Menu settings.

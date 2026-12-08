@@ -1,0 +1,5 @@
+Point identity, updates and release scripts at this fork
+
+Release builds embed their commit SHA and compare it with the fork's
+personal-latest tag. URLs, installer metadata, About text and release
+scripts name junglesub/Win-CodexBar; upstream credit stays.

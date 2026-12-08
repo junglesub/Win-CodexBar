@@ -1,0 +1,108 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: junglesub <junglesub@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:26:22 +0000
+Subject: [PATCH] Use the Claude CLI login when the CLI source is selected
+
+With the Claude usage source set to CLI, a saved manual cookie or an
+active OAuth token account still rewrote the fetch to the Web or OAuth
+lane, so the CLI choice had no effect. A provider can now declare that an
+explicit CLI source reads the CLI's own sign-in; Claude does, and the
+fetch context then stays on the CLI lane without cookies or keys.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JYUCUBkcwD8mwbjrqJvjA9
+---
+ .../src/commands/fetch_context_tests.rs         | 17 +++++++++++++++++
+ rust/src/core/fetch_context_builder.rs          | 10 +++++++++-
+ rust/src/core/provider/traits.rs                |  6 ++++++
+ rust/src/providers/claude/mod.rs                |  4 ++++
+ 4 files changed, 36 insertions(+), 1 deletion(-)
+
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs b/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs
+index 081e1bc5..d8a9f6c3 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs
++++ b/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs
+@@ -572,6 +572,23 @@ fn fetch_context_resolves_each_case() {
+                 ..Default::default()
+             },
+         ),
++        (
++            "fetch_context_claude_explicit_cli_ignores_saved_cookie_and_token_account",
++            ProviderId::Claude,
++            CtxInput {
++                cookie_source: Some("manual"),
++                usage_source: Some("cli"),
++                manual_cookie: Some("sessionKey=manual-session"),
++                accounts: &[("Claude OAuth", "sk-ant-oat01-abc123")],
++                ..Default::default()
++            },
++            Expect {
++                source: Some(Cli),
++                cookie: Some(None),
++                api_key: Some(None),
++                ..Default::default()
++            },
++        ),
+         (
+             "fetch_context_claude_manual_cookie_beats_active_oauth_token_account",
+             ProviderId::Claude,
+diff --git a/rust/src/core/fetch_context_builder.rs b/rust/src/core/fetch_context_builder.rs
+index 27f5c440..8ad1b621 100644
+--- a/rust/src/core/fetch_context_builder.rs
++++ b/rust/src/core/fetch_context_builder.rs
+@@ -18,6 +18,15 @@ pub fn build_fetch_context(
+     token_account: Option<&TokenAccount>,
+ ) -> FetchContext {
+     let provider = instantiate_provider(id);
++    let usage_source = SourceMode::parse(settings.usage_source(id)).unwrap_or_default();
++    if usage_source == SourceMode::Cli && provider.explicit_cli_source_uses_cli_login() {
++        return FetchContext {
++            source_mode: SourceMode::Cli,
++            optional_details_enabled: settings.optional_details_enabled(id),
++            live_usage_enabled: settings.live_usage_enabled(id),
++            ..FetchContext::default()
++        };
++    }
+     let cookie_source = settings.cookie_source(id);
+     let stored_cookie = cookies.get(id.cli_name()).map(|s| s.to_string());
+     let stored_api_key = api_keys.get(id.cli_name()).map(|s| s.to_string());
+@@ -34,7 +43,6 @@ pub fn build_fetch_context(
+         .as_ref()
+         .and_then(|override_data| override_data.env_override.as_ref());
+     let active_token_api_key = active_token_env.and_then(|env| env.values().next().cloned());
+-    let usage_source = SourceMode::parse(settings.usage_source(id)).unwrap_or_default();
+     let token_account_kind = token_override.as_ref().map(|account| account.kind);
+     // Selected token-account key overrides a stored provider apiKey (upstream #2271 / #1183).
+     let api_key = active_token_api_key.clone().or(stored_api_key);
+diff --git a/rust/src/core/provider/traits.rs b/rust/src/core/provider/traits.rs
+index 70420708..02b4d78a 100644
+--- a/rust/src/core/provider/traits.rs
++++ b/rust/src/core/provider/traits.rs
+@@ -97,6 +97,12 @@ pub trait Provider: Send + Sync {
+         false
+     }
+ 
++    /// Whether an explicitly selected CLI usage source reads the CLI's own
++    /// sign-in, ignoring saved cookies and token accounts for other sources.
++    fn explicit_cli_source_uses_cli_login(&self) -> bool {
++        false
++    }
++
+     /// Whether a selected token account leaves an `Auto` usage source as `Auto`.
+     ///
+     /// The shell normally maps a token account with an environment override to
+diff --git a/rust/src/providers/claude/mod.rs b/rust/src/providers/claude/mod.rs
+index e881ea33..c71ee6ce 100755
+--- a/rust/src/providers/claude/mod.rs
++++ b/rust/src/providers/claude/mod.rs
+@@ -388,6 +388,10 @@ impl Provider for ClaudeProvider {
+         true
+     }
+ 
++    fn explicit_cli_source_uses_cli_login(&self) -> bool {
++        true
++    }
++
+     fn dashboard_url_for_login_method(&self, login_method: Option<&str>) -> Option<&'static str> {
+         if is_subscription_login_method(login_method) {
+             Some(CLAUDE_SUBSCRIPTION_DASHBOARD_URL)

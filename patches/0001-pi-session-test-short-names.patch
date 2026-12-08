@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: junglesub <junglesub@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:29:40 +0000
+Subject: [PATCH] Compare the OMP session root from the canonical home
+
+`configured_roots_include_explicit_pi_and_omp_profile_sources` built the
+expected OMP root from the raw temp home, but the resolver canonicalizes
+the home first. On Windows a temp dir under a short name such as
+`RYOOJU~1` resolves to the long name, so the roots never matched and the
+test failed on those machines.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JYUCUBkcwD8mwbjrqJvjA9
+---
+ rust/src/pi_session_cost/tests.rs | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/rust/src/pi_session_cost/tests.rs b/rust/src/pi_session_cost/tests.rs
+index a381d46f..bf7bc439 100644
+--- a/rust/src/pi_session_cost/tests.rs
++++ b/rust/src/pi_session_cost/tests.rs
+@@ -733,8 +733,10 @@ fn configured_roots_include_explicit_pi_and_omp_profile_sources() {
+ 
+     let roots = pi_compatible_session_roots_for(home.path(), &cwd, &environment);
+     let pi_root = cwd.join("pi-sessions");
+-    let omp_root = home
+-        .path()
++    // The OMP root resolves `PI_CONFIG_DIR` under the canonical home, so the
++    // expectation has to start from the canonical home too (Windows short
++    // names such as `RYOOJU~1` otherwise never match).
++    let omp_root = crate::agent_sessions::pi_family::canonicalize_for_scan(home.path())
+         .join("config")
+         .join("profiles")
+         .join("work")

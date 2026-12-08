@@ -1,0 +1,6 @@
+Use Antigravity local and agy CLI usage only
+
+Remote Google OAuth polling is compiled out of release builds and removed
+from the source picker. An incomplete local GetUserStatus answer is
+upgraded with `agy -p /usage`, and a failed upgrade keeps the last good
+snapshot instead of publishing the 3P-only one.

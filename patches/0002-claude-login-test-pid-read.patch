@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: junglesub <junglesub@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:29:40 +0000
+Subject: [PATCH] Wait for a complete pid in the login child-exit test
+
+`abrupt_parent_exit_terminates_the_login_child` waited only for the pid
+file to exist, then parsed it. The helper creates the file before it
+writes the pid, so a read in between got an empty string and the parse
+panicked. The test now polls until the file holds a parsable pid.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01JYUCUBkcwD8mwbjrqJvjA9
+---
+ rust/src/providers/claude/accounts/login.rs | 18 ++++++++++++++----
+ 1 file changed, 14 insertions(+), 4 deletions(-)
+
+diff --git a/rust/src/providers/claude/accounts/login.rs b/rust/src/providers/claude/accounts/login.rs
+index 048ab9dd..c0a42fc2 100644
+--- a/rust/src/providers/claude/accounts/login.rs
++++ b/rust/src/providers/claude/accounts/login.rs
+@@ -476,11 +476,21 @@ mod tests {
+             .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+         let pid_file = dir.path().join("child.pid");
+         let deadline = Instant::now() + Duration::from_secs(10);
+-        while !pid_file.exists() {
+-            assert!(Instant::now() < deadline);
++        // The helper creates the pid file before writing it, so poll the
++        // parsed value instead of `exists()`; reading mid-write can be empty.
++        let pid = loop {
++            if let Some(pid) = std::fs::read_to_string(&pid_file)
++                .ok()
++                .and_then(|raw| raw.trim().parse::<u32>().ok())
++            {
++                break pid;
++            }
++            assert!(
++                Instant::now() < deadline,
++                "helper never reported its child pid"
++            );
+             std::thread::sleep(Duration::from_millis(20));
+-        }
+-        let pid = std::fs::read_to_string(pid_file).unwrap().parse().unwrap();
++        };
+         // SAFETY: the helper reported its live child; this owned wait-only handle prevents PID reuse ambiguity.
+         let process = unsafe {
+             OwnedHandle::from_raw_handle(OpenProcess(PROCESS_SYNCHRONIZE, false, pid).unwrap().0)

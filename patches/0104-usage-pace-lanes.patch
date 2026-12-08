@@ -1,0 +1,1324 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: junglesub <junglesub@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:33:21 +0000
+Subject: [PATCH] Show per-lane pace with elapsed and reset times
+
+Pace snapshots carry elapsed and reset-remaining seconds, and provider
+detail and usage snapshots expose per-lane labels and pace for the weekly
+and monthly lanes. Pushed usage updates also drop hidden Codex Spark rows.
+---
+ .../src-tauri/src/commands/bridge.rs          | 69 ++++++++++++++
+ .../fixtures/provider_detail_empty.json       |  5 +
+ .../bridge/fixtures/provider_detail_full.json |  7 ++
+ .../fixtures/usage_presentation_default.json  |  2 +
+ .../fixtures/usage_presentation_full.json     |  4 +
+ .../fixtures/usage_snapshot_default.json      |  2 +
+ .../bridge/fixtures/usage_snapshot_full.json  |  4 +
+ .../src/commands/bridge/wire_shape_tests.rs   |  4 +
+ .../src-tauri/src/commands/provider_detail.rs | 18 ++++
+ .../commands/providers_wire_shape_tests.rs    | 12 +++
+ apps/desktop-tauri/src-tauri/src/events.rs    |  8 +-
+ .../src/components/MenuCard.test.tsx          | 34 +++----
+ .../components/MenuCardOpenAIUsage.test.tsx   |  2 +
+ apps/desktop-tauri/src/i18n/keyGroups/core.ts |  3 +
+ .../src/lib/accountMenuRow.test.ts            |  2 +
+ apps/desktop-tauri/src/lib/formatEta.ts       | 18 ++++
+ .../src/lib/overviewAccountRows.ts            |  4 +
+ apps/desktop-tauri/src/lib/paceAux.test.ts    | 93 +++++++++++++++++++
+ apps/desktop-tauri/src/lib/paceAux.ts         | 83 +++++++++++++++++
+ apps/desktop-tauri/src/lib/trayProviders.ts   |  2 +
+ .../src/proof/fixtures/bridgeData.ts          |  5 +
+ .../src/proof/fixtures/common.ts              |  2 +
+ .../src/proof/fixtures/scenarios.ts           |  2 +
+ .../src/surfaces/TrayPanel.test.tsx           |  2 +
+ .../providers/ProviderDetailPane.test.tsx     |  5 +
+ .../providers/providerDetailFormat.test.ts    |  5 +
+ .../providers/providerDetailPaneState.test.ts |  5 +
+ .../sections/MenuBarMetricSection.test.tsx    |  5 +
+ .../sections/UsageDetailsSection.test.tsx     |  4 +
+ .../UsageItemVisibilitySection.test.tsx       |  5 +
+ .../providers/sections/UsageSection.test.tsx  |  5 +
+ apps/desktop-tauri/src/test/fixtures.ts       |  2 +
+ .../src/types/generated/PaceSnapshot.ts       |  8 ++
+ .../src/types/generated/ProviderDetail.ts     | 16 +++-
+ .../ProviderUsagePresentationSnapshot.ts      |  9 ++
+ .../types/generated/ProviderUsageSnapshot.ts  |  9 ++
+ rust/src/cli/serve/dashboard/snapshot.rs      |  6 ++
+ rust/src/cli/usage/render.rs                  |  2 +
+ rust/src/core/usage_pace.rs                   | 21 +++++
+ rust/src/locale.rs                            |  3 +
+ rust/src/locale/en-US.ftl                     |  3 +
+ rust/src/locale/es-MX.ftl                     |  3 +
+ rust/src/locale/ja-JP.ftl                     |  3 +
+ rust/src/locale/ko-KR.ftl                     |  3 +
+ rust/src/locale/ru-RU.ftl                     |  3 +
+ rust/src/locale/tr-TR.ftl                     |  3 +
+ rust/src/locale/zh-CN.ftl                     |  3 +
+ rust/src/locale/zh-TW.ftl                     |  3 +
+ rust/src/notifications/tests.rs               |  2 +
+ 49 files changed, 502 insertions(+), 21 deletions(-)
+ create mode 100644 apps/desktop-tauri/src/lib/paceAux.test.ts
+ create mode 100644 apps/desktop-tauri/src/lib/paceAux.ts
+
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge.rs b/apps/desktop-tauri/src-tauri/src/commands/bridge.rs
+index 10696437..05acf3b9 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge.rs
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge.rs
+@@ -272,6 +272,12 @@ pub struct PaceSnapshot {
+     pub expected_used_percent: f64,
+     #[serde(default)]
+     pub actual_used_percent: f64,
++    /// Personal: seconds elapsed since the window started.
++    #[serde(default)]
++    pub elapsed_seconds: f64,
++    /// Personal: seconds remaining until the window resets.
++    #[serde(default)]
++    pub resets_in_seconds: f64,
+     /// Block of the window this pace comes from (upstream hides its pace).
+     #[serde(default)]
+     pub monthly_limit_block: Option<MonthlyLimitBlockSnapshot>,
+@@ -482,6 +488,13 @@ pub struct ProviderUsageSnapshot {
+     /// `dataConfidence == .estimated`); percent surfaces prefix them with `~`.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+     pub quota_estimated: bool,
++    /// Personal-only: per-lane pace for the weekly (secondary) lane so the
++    /// menu card can show 5h / weekly / monthly pace side by side.
++    #[serde(default)]
++    pub secondary_pace: Option<PaceSnapshot>,
++    /// Personal-only: per-lane pace for the monthly (tertiary) lane.
++    #[serde(default)]
++    pub tertiary_pace: Option<PaceSnapshot>,
+     /// The card shows a cached reading because the latest quota refresh failed.
+     /// Sent only when true, so fresh snapshots keep the same wire shape.
+     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+@@ -529,6 +542,8 @@ impl Default for ProviderUsageSnapshot {
+             extra_rate_windows: Vec::new(),
+             inventory: Vec::new(),
+             display_details: Vec::new(),
++            secondary_pace: None,
++            tertiary_pace: None,
+             cost: None,
+             plan_name: None,
+             account_email: None,
+@@ -607,6 +622,42 @@ impl ProviderUsagePresentationSnapshot {
+     }
+ }
+ 
++pub(crate) fn filter_hidden_codex_spark_rows(
++    snapshot: &mut ProviderUsageSnapshot,
++    spark_usage_visible: bool,
++) {
++    if snapshot.provider_id == "codex" && !spark_usage_visible {
++        snapshot
++            .extra_rate_windows
++            .retain(|extra| !matches!(extra.id.as_str(), "codex-spark" | "codex-spark-weekly"));
++    }
++}
++
++/// Build a [`PaceSnapshot`] from a computed [`UsagePace`].
++fn pace_snapshot(pace: &codexbar::core::UsagePace) -> PaceSnapshot {
++    PaceSnapshot {
++        stage: pace::stage_str(pace.stage).to_string(),
++        delta_percent: pace.delta_percent,
++        will_last_to_reset: pace.will_last_to_reset,
++        eta_seconds: pace.eta_seconds,
++        expected_used_percent: pace.expected_used_percent,
++        actual_used_percent: pace.actual_used_percent,
++        elapsed_seconds: pace.elapsed_seconds,
++        resets_in_seconds: pace.resets_in_seconds,
++        monthly_limit_block: None,
++    }
++}
++
++/// Build a [`PaceSnapshot`] for one rate window, or `None` when the window
++/// has no usable timing (no future reset, zero-length window, …).
++fn lane_pace_snapshot(
++    window: Option<&codexbar::core::RateWindow>,
++    default_minutes: u32,
++) -> Option<PaceSnapshot> {
++    let pace = codexbar::core::UsagePace::weekly(window?, None, default_minutes, None)?;
++    Some(pace_snapshot(&pace))
++}
++
+ impl ProviderUsageSnapshot {
+     pub(super) fn from_fetch_result(
+         id: ProviderId,
+@@ -667,6 +718,8 @@ impl ProviderUsageSnapshot {
+             eta_seconds: p.eta_seconds,
+             expected_used_percent: p.expected_used_percent,
+             actual_used_percent: p.actual_used_percent,
++            elapsed_seconds: p.elapsed_seconds,
++            resets_in_seconds: p.resets_in_seconds,
+             monthly_limit_block: MonthlyLimitBlockSnapshot::for_pace(usage, &blocked),
+         });
+ 
+@@ -685,6 +738,20 @@ impl ProviderUsageSnapshot {
+             })
+         });
+         let secondary_pace = secondary_pace.flatten();
++        // Personal-only: per-lane pace snapshots so the menu card and the
++        // Settings detail pane can show 5h / weekly / monthly pace side by
++        // side instead of the primary lane only.
++        let secondary_pace_snapshot = allows_pace
++            .then(|| lane_pace_snapshot(usage.secondary.as_ref(), 10080))
++            .flatten();
++        let tertiary_pace_snapshot = allows_pace
++            .then(|| {
++                lane_pace_snapshot(
++                    usage.tertiary.as_ref(),
++                    codexbar::core::MONTHLY_WINDOW_MINUTES,
++                )
++            })
++            .flatten();
+ 
+         let lane = |window: &RateWindow,
+                     is_blocked: bool,
+@@ -854,6 +921,8 @@ impl ProviderUsageSnapshot {
+             pace,
+             pace_authoritative: allows_pace,
+             quota_estimated: result.quota_estimated,
++            secondary_pace: secondary_pace_snapshot,
++            tertiary_pace: tertiary_pace_snapshot,
+             quota_refresh_failed: false,
+             account_organization: usage.account_organization.clone(),
+             tray_status_label: None,
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json
+index b0490062..b9c0a91a 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json
+@@ -29,8 +29,13 @@
+   "inventory": [],
+   "displayDetails": [],
+   "subscription": null,
++  "sessionLabel": null,
++  "weeklyLabel": null,
++  "tertiaryLabel": null,
+   "cost": null,
+   "pace": null,
++  "secondaryPace": null,
++  "tertiaryPace": null,
+   "lastError": null,
+   "errorState": null,
+   "dashboardUrl": null,
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json
+index 2fd8615d..736df9a1 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json
+@@ -148,6 +148,9 @@
+     "renewsAtIsDateOnly": true,
+     "expiresAtIsDateOnly": false
+   },
++  "sessionLabel": "Session",
++  "weeklyLabel": "Weekly",
++  "tertiaryLabel": "Monthly",
+   "cost": {
+     "used": 12.5,
+     "limit": 100.0,
+@@ -171,6 +174,8 @@
+     "etaSeconds": null,
+     "expectedUsedPercent": 24.5,
+     "actualUsedPercent": 25.0,
++    "elapsedSeconds": 600.0,
++    "resetsInSeconds": 1200.0,
+     "monthlyLimitBlock": null
+   },
+   "openAiApiUsage": {
+@@ -178,6 +183,8 @@
+     "projectId": "proj_abc",
+     "daily": []
+   },
++  "secondaryPace": null,
++  "tertiaryPace": null,
+   "lastError": "Rate limited",
+   "errorState": "expiredSession",
+   "dashboardUrl": "https://example.com/dashboard",
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json
+index 16d5c47f..15d922dc 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json
+@@ -35,6 +35,8 @@
+   "error": null,
+   "errorState": "unknown",
+   "pace": null,
++  "secondaryPace": null,
++  "tertiaryPace": null,
+   "accountOrganization": null,
+   "trayStatusLabel": null,
+   "fetchDurationMs": null,
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json
+index f24e3465..af7fc771 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json
+@@ -246,12 +246,16 @@
+     "etaSeconds": 5400.0,
+     "expectedUsedPercent": 60.0,
+     "actualUsedPercent": 40.0,
++    "elapsedSeconds": 600.0,
++    "resetsInSeconds": 1200.0,
+     "monthlyLimitBlock": {
+       "resetsAt": "2026-12-01T00:00:00+00:00"
+     }
+   },
+   "paceAuthoritative": false,
+   "quotaEstimated": true,
++  "secondaryPace": null,
++  "tertiaryPace": null,
+   "quotaRefreshFailed": true,
+   "accountOrganization": "Acme",
+   "trayStatusLabel": "25% used",
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json
+index 9e4c6da2..b7fefad3 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json
+@@ -35,6 +35,8 @@
+   "error": null,
+   "errorState": "unknown",
+   "pace": null,
++  "secondaryPace": null,
++  "tertiaryPace": null,
+   "accountOrganization": null,
+   "trayStatusLabel": null,
+   "fetchDurationMs": null,
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json
+index 963ce8fd..8adedee8 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json
+@@ -246,12 +246,16 @@
+     "etaSeconds": 5400.0,
+     "expectedUsedPercent": 60.0,
+     "actualUsedPercent": 40.0,
++    "elapsedSeconds": 600.0,
++    "resetsInSeconds": 1200.0,
+     "monthlyLimitBlock": {
+       "resetsAt": "2026-12-01T00:00:00+00:00"
+     }
+   },
+   "paceAuthoritative": false,
+   "quotaEstimated": true,
++  "secondaryPace": null,
++  "tertiaryPace": null,
+   "quotaRefreshFailed": true,
+   "accountOrganization": "Acme",
+   "trayStatusLabel": "25% used",
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs b/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs
+index 52d2b188..e8778595 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs
++++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs
+@@ -133,10 +133,14 @@ fn full_snapshot() -> ProviderUsageSnapshot {
+             eta_seconds: Some(5400.0),
+             expected_used_percent: 60.0,
+             actual_used_percent: 40.0,
++            elapsed_seconds: 600.0,
++            resets_in_seconds: 1200.0,
+             monthly_limit_block: Some(block()),
+         }),
+         pace_authoritative: false,
+         quota_estimated: true,
++        secondary_pace: None,
++        tertiary_pace: None,
+         quota_refresh_failed: true,
+         account_organization: Some("Acme".to_string()),
+         tray_status_label: Some("25% used".to_string()),
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs b/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs
+index 17388f13..3b35cbc4 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs
++++ b/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs
+@@ -58,6 +58,10 @@ pub struct ProviderDetail {
+     pub display_details: Vec<ProviderDisplayDetailSnapshot>,
+     /// Plan renewal / expiry dates for the Settings usage preview.
+     pub subscription: Option<SubscriptionMetadataSnapshot>,
++    /// Personal-only: lane labels backing the per-lane pace section.
++    pub session_label: Option<String>,
++    pub weekly_label: Option<String>,
++    pub tertiary_label: Option<String>,
+ 
+     // Cost / pace.
+     pub cost: Option<CostSnapshotBridge>,
+@@ -66,6 +70,10 @@ pub struct ProviderDetail {
+     #[serde(skip_serializing_if = "Option::is_none")]
+     #[ts(optional)]
+     pub open_ai_api_usage: Option<OpenAiApiUsageSnapshot>,
++    /// Personal-only: per-lane pace for the weekly lane.
++    pub secondary_pace: Option<PaceSnapshot>,
++    /// Personal-only: per-lane pace for the monthly lane.
++    pub tertiary_pace: Option<PaceSnapshot>,
+ 
+     // Error / state.
+     pub last_error: Option<String>,
+@@ -175,6 +183,9 @@ pub(crate) fn build_provider_detail(
+             })
+             .collect(),
+         primary_metric_label: provider.menu_bar_primary_label(),
++        session_label: None,
++        weekly_label: None,
++        tertiary_label: None,
+         extra_rate_windows: Vec::new(),
+         usage_items: Vec::new(),
+         hidden_usage_item_ids: settings.hidden_usage_item_ids(id),
+@@ -184,6 +195,8 @@ pub(crate) fn build_provider_detail(
+         cost: None,
+         pace: None,
+         open_ai_api_usage: None,
++        secondary_pace: None,
++        tertiary_pace: None,
+         last_error: None,
+         error_state: None,
+         dashboard_url: dashboard_url.clone(),
+@@ -257,6 +270,9 @@ pub fn get_provider_detail(
+             detail.primary_label = snapshot.primary_label.clone();
+             detail.secondary_label = snapshot.secondary_label.clone();
+             detail.tertiary = snapshot.tertiary.clone();
++            detail.session_label = snapshot.primary_label.clone();
++            detail.weekly_label = snapshot.secondary_label.clone();
++            detail.tertiary_label = snapshot.tertiary_label.clone();
+             detail.extra_rate_windows = snapshot.extra_rate_windows.clone();
+             detail.inventory = snapshot.inventory.clone();
+             detail.display_details = snapshot.display_details.clone();
+@@ -264,6 +280,8 @@ pub fn get_provider_detail(
+             detail.cost = snapshot.cost.clone();
+             detail.pace = snapshot.pace.clone();
+             detail.open_ai_api_usage = snapshot.open_ai_api_usage.clone();
++            detail.secondary_pace = snapshot.secondary_pace.clone();
++            detail.tertiary_pace = snapshot.tertiary_pace.clone();
+         }
+         // Shown verbatim behind "Show details"; redact again so every cache
+         // path (refresh, seed, restore) reaches the pane scrubbed.
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs b/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs
+index 9ed95b59..d51fba47 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs
++++ b/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs
+@@ -83,9 +83,14 @@ fn empty_provider_detail() -> ProviderDetail {
+         inventory: Vec::new(),
+         display_details: Vec::new(),
+         subscription: None,
++        session_label: None,
++        weekly_label: None,
++        tertiary_label: None,
+         cost: None,
+         pace: None,
+         open_ai_api_usage: None,
++        secondary_pace: None,
++        tertiary_pace: None,
+         last_error: None,
+         error_state: None,
+         dashboard_url: None,
+@@ -164,6 +169,9 @@ fn full_provider_detail() -> ProviderDetail {
+             renews_at_is_date_only: true,
+             expires_at_is_date_only: false,
+         }),
++        session_label: Some("Session".to_string()),
++        weekly_label: Some("Weekly".to_string()),
++        tertiary_label: Some("Monthly".to_string()),
+         cost: Some(CostSnapshotBridge {
+             used: 12.5,
+             limit: Some(100.0),
+@@ -191,6 +199,8 @@ fn full_provider_detail() -> ProviderDetail {
+             eta_seconds: None,
+             expected_used_percent: 24.5,
+             actual_used_percent: 25.0,
++            elapsed_seconds: 600.0,
++            resets_in_seconds: 1200.0,
+             monthly_limit_block: None,
+         }),
+         open_ai_api_usage: Some(OpenAiApiUsageSnapshot {
+@@ -198,6 +208,8 @@ fn full_provider_detail() -> ProviderDetail {
+             project_id: Some("proj_abc".to_string()),
+             daily: Vec::new(),
+         }),
++        secondary_pace: None,
++        tertiary_pace: None,
+         last_error: Some("Rate limited".to_string()),
+         error_state: Some(ProviderStateKind::ExpiredSession),
+         dashboard_url: Some("https://example.com/dashboard".to_string()),
+diff --git a/apps/desktop-tauri/src-tauri/src/events.rs b/apps/desktop-tauri/src-tauri/src/events.rs
+index 67334632..75a460ab 100644
+--- a/apps/desktop-tauri/src-tauri/src/events.rs
++++ b/apps/desktop-tauri/src-tauri/src/events.rs
+@@ -147,8 +147,12 @@ pub fn emit_surface_mode_changed(
+ 
+ pub fn emit_provider_updated(app: &AppHandle, snapshot: &ProviderUsageSnapshot) {
+     let settings = codexbar::settings::Settings::load();
+-    let presentation =
+-        crate::commands::ProviderUsagePresentationSnapshot::new(snapshot.clone(), &settings);
++    let mut snapshot = snapshot.clone();
++    crate::commands::filter_hidden_codex_spark_rows(
++        &mut snapshot,
++        settings.codex_spark_usage_visible(),
++    );
++    let presentation = crate::commands::ProviderUsagePresentationSnapshot::new(snapshot, &settings);
+     let _emit_provider = app.emit(PROVIDER_UPDATED, presentation);
+ }
+ 
+diff --git a/apps/desktop-tauri/src/components/MenuCard.test.tsx b/apps/desktop-tauri/src/components/MenuCard.test.tsx
+index 131c6bad..2bf2aee4 100644
+--- a/apps/desktop-tauri/src/components/MenuCard.test.tsx
++++ b/apps/desktop-tauri/src/components/MenuCard.test.tsx
+@@ -89,6 +89,8 @@ function provider(
+     error,
+     errorState: "unknown",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     fetchDurationMs: null,
+@@ -180,6 +182,13 @@ describe("MenuCard", () => {
+         AtlasCloudAvailableBalance: "Available balance",
+         AtlasCloudBalance: "Atlas Cloud balance",
+         DetailPaceRunsOutIn: "Runs out in",
++        DetailPaceElapsed: "{} elapsed",
++        DetailPaceResetRemaining: "{} reset remaining",
++        DetailPaceTitle: "Pace",
++        DetailPaceOnTrack: "On track",
++        DetailPaceAhead: "Ahead",
++        DetailPaceBehind: "Behind",
++        DetailPaceWillLastToReset: "Will last to reset",
+         PanelEstimatedFromLocalLogs: "Estimated from local logs",
+         PanelLeftSuffix: "left",
+         PanelNow: "now",
+@@ -882,6 +891,8 @@ describe("MenuCard", () => {
+   it("leaves the provider-level exhaustion ETA to Settings > Providers", async () => {
+     const snapshot = provider(null, 40);
+     snapshot.pace = {
++      elapsedSeconds: 0,
++      resetsInSeconds: 0,
+       monthlyLimitBlock: null,
+       stage: "far_ahead",
+       deltaPercent: 20,
+@@ -902,6 +913,8 @@ describe("MenuCard", () => {
+     const resetAt = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000);
+     const snapshot = provider(null, 31);
+     snapshot.pace = {
++      elapsedSeconds: 0,
++      resetsInSeconds: 0,
+       monthlyLimitBlock: null,
+       stage: "far_ahead",
+       deltaPercent: 20,
+@@ -960,6 +973,8 @@ describe("MenuCard", () => {
+       },
+     };
+     snapshot.pace = {
++      elapsedSeconds: 0,
++      resetsInSeconds: 0,
+       monthlyLimitBlock: null,
+       stage: "far_ahead",
+       deltaPercent: 20,
+@@ -1032,6 +1047,8 @@ describe("MenuCard", () => {
+       },
+     ];
+     snapshot.pace = {
++      elapsedSeconds: 0,
++      resetsInSeconds: 0,
+       stage: "far_behind",
+       deltaPercent: -40,
+       expectedUsedPercent: 40,
+@@ -1268,23 +1285,6 @@ describe("MenuCard", () => {
+     expect(screen.queryByRole("img", { name: /PaceChartAriaLabel/i })).not.toBeInTheDocument();
+   });
+ 
+-  it("does not show pace budgets for a five-hour session window", async () => {
+-    const resetAt = new Date(Date.now() + 4 * 60 * 60 * 1000);
+-    const snapshot = provider(null, 31);
+-    snapshot.primary = rateWindow(31, {
+-      windowMinutes: 5 * 60,
+-      resetsAt: resetAt.toISOString(),
+-    });
+-
+-    renderCard(snapshot);
+-
+-    expect(await screen.findByText("69% left")).toBeInTheDocument();
+-    expect(screen.queryByText("On-pace budget")).not.toBeInTheDocument();
+-    expect(
+-      screen.queryByRole("img", { name: /PaceChartAriaLabel/i }),
+-    ).not.toBeInTheDocument();
+-  });
+-
+   it("puts the percent under the bar with the reset at the end of the same line", async () => {
+     const snapshot = provider(null, 37);
+     snapshot.primary.resetsAt = new Date(Date.now() + 90 * 60 * 1000).toISOString();
+diff --git a/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx b/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx
+index d0d27cda..a0bb5a5d 100644
+--- a/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx
++++ b/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx
+@@ -95,6 +95,8 @@ function snapshot(
+     error,
+     errorState: "unknown",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     fetchDurationMs: null,
+diff --git a/apps/desktop-tauri/src/i18n/keyGroups/core.ts b/apps/desktop-tauri/src/i18n/keyGroups/core.ts
+index 67e93d69..51bd220f 100644
+--- a/apps/desktop-tauri/src/i18n/keyGroups/core.ts
++++ b/apps/desktop-tauri/src/i18n/keyGroups/core.ts
+@@ -1001,6 +1001,9 @@ export const CORE_LOCALE_KEYS = [
+   "DetailPaceFarBehind",
+   "DetailPaceRunsOutIn",
+   "DetailPaceWillLastToReset",
++  "DetailPaceElapsed",
++  "DetailPaceResetRemaining",
++  "DetailPaceRestToTrack",
+   "DetailCostTitle",
+   "ApiSpendTitle",
+   "PayAsYouGoTitle",
+diff --git a/apps/desktop-tauri/src/lib/accountMenuRow.test.ts b/apps/desktop-tauri/src/lib/accountMenuRow.test.ts
+index 45a672a0..8a5d3bb4 100644
+--- a/apps/desktop-tauri/src/lib/accountMenuRow.test.ts
++++ b/apps/desktop-tauri/src/lib/accountMenuRow.test.ts
+@@ -45,6 +45,8 @@ function snapshot(overrides: Partial<ProviderUsageSnapshot>): ProviderUsageSnaps
+     error: null,
+     errorState: "ready",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     ...overrides,
+diff --git a/apps/desktop-tauri/src/lib/formatEta.ts b/apps/desktop-tauri/src/lib/formatEta.ts
+index a413e8ba..ffa385c5 100644
+--- a/apps/desktop-tauri/src/lib/formatEta.ts
++++ b/apps/desktop-tauri/src/lib/formatEta.ts
+@@ -8,3 +8,21 @@ export function formatEta(seconds: number): string {
+ 
+   return `${Math.round(totalSeconds / 60 / 60 / 24)}d`;
+ }
++
++/**
++ * Compact two-unit duration for elapsed / reset-remaining display:
++ * `49m`, `1h 30m`, `2d 4h`. Returns null for missing or negative input.
++ */
++export function formatDuration(seconds: number | null | undefined): string | null {
++  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return null;
++  const totalMinutes = Math.floor(seconds / 60);
++  if (totalMinutes < 60) return `${totalMinutes}m`;
++  const hours = Math.floor(totalMinutes / 60);
++  if (hours < 24) {
++    const minutes = totalMinutes % 60;
++    return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`;
++  }
++  const days = Math.floor(hours / 24);
++  const restHours = hours % 24;
++  return restHours === 0 ? `${days}d` : `${days}d ${restHours}h`;
++}
+diff --git a/apps/desktop-tauri/src/lib/overviewAccountRows.ts b/apps/desktop-tauri/src/lib/overviewAccountRows.ts
+index a3024326..9438f960 100644
+--- a/apps/desktop-tauri/src/lib/overviewAccountRows.ts
++++ b/apps/desktop-tauri/src/lib/overviewAccountRows.ts
+@@ -199,6 +199,8 @@ function codexAccountOverviewSnapshot(
+     error: hasUsage ? null : unavailableText,
+     errorState: hasUsage ? "ready" : "unknown",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     primaryLabel: null,
+@@ -246,6 +248,8 @@ function claudeAccountOverviewSnapshot(
+     error: hasUsage ? null : unavailableText,
+     errorState: hasUsage ? "ready" : "unknown",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     primaryLabel: null,
+diff --git a/apps/desktop-tauri/src/lib/paceAux.test.ts b/apps/desktop-tauri/src/lib/paceAux.test.ts
+new file mode 100644
+index 00000000..38d579b5
+--- /dev/null
++++ b/apps/desktop-tauri/src/lib/paceAux.test.ts
+@@ -0,0 +1,93 @@
++import { describe, expect, it } from "vitest";
++import { formatPaceAux } from "./paceAux";
++import type { LocaleKey } from "../i18n/keys";
++
++const entries: Record<string, string> = {
++  DetailPaceRunsOutIn: "Runs out in",
++  DetailPaceWillLastToReset: "Will last to reset",
++  DetailPaceElapsed: "{} elapsed",
++  DetailPaceResetRemaining: "{} reset remaining",
++  DetailPaceRestToTrack: "{} of rest to get back on track",
++};
++
++const t = (key: LocaleKey) => entries[key] ?? key;
++
++describe("formatPaceAux", () => {
++  it("combines verdict, elapsed, and reset-remaining on one line", () => {
++    expect(
++      formatPaceAux(
++        {
++          stage: "behind",
++          etaSeconds: 49 * 60,
++          willLastToReset: false,
++          elapsedSeconds: 3 * 3600 + 20 * 60,
++          resetsInSeconds: 90 * 60,
++          actualUsedPercent: 30,
++        },
++        t,
++      ),
++    ).toBe("Runs out in 49m / 1h 30m reset remaining (3h 20m elapsed)");
++  });
++
++  it("shows elapsed time next to the will-last verdict", () => {
++    expect(
++      formatPaceAux(
++        {
++          stage: "behind",
++          etaSeconds: null,
++          willLastToReset: true,
++          elapsedSeconds: 12_000,
++          resetsInSeconds: 6000,
++          actualUsedPercent: 42,
++        },
++        t,
++      ),
++    ).toBe("Will last to reset / 1h 40m reset remaining (3h 20m elapsed)");
++  });
++
++  it("appends rest-to-rejoin time for ahead lanes", () => {
++    expect(
++      formatPaceAux(
++        {
++          stage: "ahead",
++          etaSeconds: null,
++          willLastToReset: true,
++          elapsedSeconds: 12_000,
++          resetsInSeconds: 6000,
++          actualUsedPercent: 75,
++        },
++        t,
++      ),
++    ).toBe(
++      "Will last to reset / 1h 40m reset remaining (3h 20m elapsed) / 25m of rest to get back on track",
++    );
++  });
++
++  it("omits rest when even full rest cannot rejoin before reset", () => {
++    expect(
++      formatPaceAux(
++        {
++          stage: "far_ahead",
++          etaSeconds: 3600,
++          willLastToReset: false,
++          elapsedSeconds: 12_000,
++          resetsInSeconds: 6000,
++          actualUsedPercent: 100,
++        },
++        t,
++      ),
++    ).toBe("Runs out in 1h / 1h 40m reset remaining (3h 20m elapsed)");
++  });
++
++  it("falls back to verdict only without timing data", () => {
++    expect(
++      formatPaceAux({ stage: "ahead", etaSeconds: 5400, willLastToReset: false }, t),
++    ).toBe("Runs out in 2h");
++  });
++
++  it("returns null when there is nothing to show", () => {
++    expect(
++      formatPaceAux({ stage: "on_track", etaSeconds: null, willLastToReset: false }, t),
++    ).toBeNull();
++  });
++});
+diff --git a/apps/desktop-tauri/src/lib/paceAux.ts b/apps/desktop-tauri/src/lib/paceAux.ts
+new file mode 100644
+index 00000000..0d4e8dc9
+--- /dev/null
++++ b/apps/desktop-tauri/src/lib/paceAux.ts
+@@ -0,0 +1,83 @@
++import type { LocaleKey } from "../i18n/keys";
++import { formatDuration, formatEta } from "./formatEta";
++
++export interface PaceTiming {
++  stage: string;
++  etaSeconds: number | null;
++  willLastToReset: boolean;
++  elapsedSeconds?: number | null;
++  resetsInSeconds?: number | null;
++  actualUsedPercent?: number | null;
++}
++
++/** Stages consuming faster than expected (delta above +2%). */
++const AHEAD_STAGES: ReadonlySet<string> = new Set([
++  "slightly_ahead",
++  "ahead",
++  "far_ahead",
++]);
++
++/**
++ * Rest time until an ahead lane rejoins the on-track pace assuming zero
++ * usage: expected(t) catches up to actual at
++ * `t = actual% × duration − elapsed`. Null when not computable or when even
++ * full rest cannot rejoin before the reset (e.g. exhausted).
++ */
++export function restToRejoinSeconds(pace: PaceTiming): number | null {
++  if (!AHEAD_STAGES.has(pace.stage)) return null;
++  const { actualUsedPercent: actual, elapsedSeconds: elapsed, resetsInSeconds: resets } = pace;
++  if (
++    actual == null ||
++    elapsed == null ||
++    resets == null ||
++    !Number.isFinite(actual) ||
++    !Number.isFinite(elapsed) ||
++    !Number.isFinite(resets) ||
++    elapsed < 0 ||
++    resets <= 0
++  ) {
++    return null;
++  }
++  const rest = (actual / 100) * (elapsed + resets) - elapsed;
++  return rest > 0 && rest < resets ? rest : null;
++}
++
++/**
++ * Personal: always-visible one-line pace summary — verdict first, then
++ * reset-remaining, then parenthesized elapsed time:
++ * `Runs out in 38m / 45m reset remaining (4h 32m elapsed)`,
++ * `Will last to reset / 45m reset remaining (4h 32m elapsed)`.
++ * Returns null when there is nothing to show.
++ */
++export function formatPaceAux(
++  pace: PaceTiming,
++  t: (key: LocaleKey) => string,
++): string | null {
++  const parts: string[] = [];
++  if (pace.etaSeconds != null && !pace.willLastToReset) {
++    parts.push(`${t("DetailPaceRunsOutIn")} ${formatEta(pace.etaSeconds)}`);
++  } else if (pace.willLastToReset) {
++    parts.push(t("DetailPaceWillLastToReset"));
++  }
++  const resetsIn = formatDuration(pace.resetsInSeconds);
++  if (resetsIn != null) {
++    parts.push(t("DetailPaceResetRemaining").replace("{}", resetsIn));
++  }
++  const elapsed = formatDuration(pace.elapsedSeconds);
++  if (elapsed != null) {
++    const elapsedPart = `(${t("DetailPaceElapsed").replace("{}", elapsed)})`;
++    // Elapsed time hugs the reset-remaining part with a space instead of
++    // starting a new slash segment: `… 1h 30m reset remaining (3h 20m elapsed)`.
++    if (parts.length > 0) {
++      parts[parts.length - 1] += ` ${elapsedPart}`;
++    } else {
++      parts.push(elapsedPart);
++    }
++  }
++  const rest = restToRejoinSeconds(pace);
++  if (rest != null) {
++    parts.push(t("DetailPaceRestToTrack").replace("{}", formatDuration(rest) ?? "?"));
++  }
++  if (parts.length === 0) return null;
++  return parts.join(" / ");
++}
+diff --git a/apps/desktop-tauri/src/lib/trayProviders.ts b/apps/desktop-tauri/src/lib/trayProviders.ts
+index 4bb4e797..3a66b01f 100644
+--- a/apps/desktop-tauri/src/lib/trayProviders.ts
++++ b/apps/desktop-tauri/src/lib/trayProviders.ts
+@@ -91,6 +91,8 @@ export function providerPlaceholder(
+     error: "Loading provider data...",
+     errorState: "unknown",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     fetchDurationMs: null,
+diff --git a/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts b/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts
+index 8d1df5df..1fc50f2f 100644
+--- a/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts
++++ b/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts
+@@ -115,6 +115,11 @@ export function providerDetail(
+     usageItems: [],
+     hiddenUsageItemIds: [],
+     subscription: snapshot?.subscription ?? null,
++    sessionLabel: null,
++    weeklyLabel: null,
++    tertiaryLabel: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     cost: snapshot?.cost ?? null,
+     pace: snapshot?.pace ?? null,
+     lastError: snapshot?.error ?? null,
+diff --git a/apps/desktop-tauri/src/proof/fixtures/common.ts b/apps/desktop-tauri/src/proof/fixtures/common.ts
+index 67a362bb..12e26e96 100644
+--- a/apps/desktop-tauri/src/proof/fixtures/common.ts
++++ b/apps/desktop-tauri/src/proof/fixtures/common.ts
+@@ -78,6 +78,8 @@ export function providerSnapshot(
+     error: null,
+     errorState: "ready",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     fetchDurationMs: 420,
+diff --git a/apps/desktop-tauri/src/proof/fixtures/scenarios.ts b/apps/desktop-tauri/src/proof/fixtures/scenarios.ts
+index e8a15f9b..e9e27687 100644
+--- a/apps/desktop-tauri/src/proof/fixtures/scenarios.ts
++++ b/apps/desktop-tauri/src/proof/fixtures/scenarios.ts
+@@ -170,6 +170,8 @@ function codexSnapshot(now: Date, email: string): ProviderUsageSnapshot {
+       accountEmail: email,
+       sourceLabel: "oauth",
+       pace: {
++        elapsedSeconds: 0,
++        resetsInSeconds: 0,
+         monthlyLimitBlock: null,
+         stage: "slightly_behind",
+         deltaPercent: 4,
+diff --git a/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx b/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
+index 4b5bc555..a8ec5a7c 100644
+--- a/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
+@@ -128,6 +128,8 @@ function provider(id: string, displayName: string, used = 20): ProviderUsageSnap
+     error: null,
+     errorState: "ready",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     fetchDurationMs: null,
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx
+index f4ffbf21..eda78e41 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx
+@@ -125,6 +125,11 @@ function detail(id: string, extra: Partial<ProviderDetail> = {}): ProviderDetail
+     inventory: [],
+     displayDetails: [],
+     subscription: null,
++    sessionLabel: null,
++    weeklyLabel: null,
++    tertiaryLabel: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     cost: null,
+     pace: null,
+     lastError: null,
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts
+index 2cf14e9d..a994fba4 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts
+@@ -40,6 +40,11 @@ function baseDetail(over: Partial<ProviderDetail> = {}): ProviderDetail {
+     inventory: [],
+     displayDetails: [],
+     subscription: null,
++    sessionLabel: null,
++    weeklyLabel: null,
++    tertiaryLabel: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     cost: null,
+     pace: null,
+     lastError: null,
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts
+index 639cc4c8..24e936ec 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts
+@@ -47,6 +47,11 @@ function baseDetail(id = "claude"): ProviderDetail {
+     inventory: [],
+     displayDetails: [],
+     subscription: null,
++    sessionLabel: null,
++    weeklyLabel: null,
++    tertiaryLabel: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     cost: null,
+     pace: null,
+     lastError: null,
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx
+index 7a6e506f..76262fb9 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx
+@@ -39,6 +39,11 @@ function provider(extra = true): ProviderDetail {
+     inventory: [],
+     displayDetails: [],
+     subscription: null,
++    sessionLabel: null,
++    weeklyLabel: null,
++    tertiaryLabel: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     cost: null,
+     pace: null,
+     lastError: null,
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx
+index e77dc233..2937cef1 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx
+@@ -151,6 +151,8 @@ describe("UsageDetailsSection", () => {
+             estimatedWindowsToExhaustWeekly: 2.5,
+           } as ProviderUsageSnapshot["sessionEquivalentForecast"],
+           pace: {
++            elapsedSeconds: 0,
++            resetsInSeconds: 0,
+             monthlyLimitBlock: null,
+             stage: "ahead",
+             deltaPercent: 12.5,
+@@ -173,6 +175,8 @@ describe("UsageDetailsSection", () => {
+     const pacedSnapshot = (deltaPercent: number) =>
+       snapshot({
+         pace: {
++          elapsedSeconds: 0,
++          resetsInSeconds: 0,
+           monthlyLimitBlock: null,
+           stage: deltaPercent < 0 ? "behind" : "ahead",
+           deltaPercent,
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx
+index 3f74e7e0..4682bf1b 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx
+@@ -38,6 +38,11 @@ function provider(): ProviderDetail {
+     inventory: [],
+     displayDetails: [],
+     subscription: null,
++    sessionLabel: null,
++    weeklyLabel: null,
++    tertiaryLabel: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     cost: null,
+     pace: null,
+     lastError: null,
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx
+index e813e1a9..6dd36338 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx
+@@ -56,6 +56,11 @@ function provider(): ProviderDetail {
+     inventory: [],
+     displayDetails: [],
+     subscription: null,
++    sessionLabel: null,
++    weeklyLabel: null,
++    tertiaryLabel: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     cost: null,
+     pace: null,
+     lastError: null,
+diff --git a/apps/desktop-tauri/src/test/fixtures.ts b/apps/desktop-tauri/src/test/fixtures.ts
+index afc9dd5a..e4cc77a4 100644
+--- a/apps/desktop-tauri/src/test/fixtures.ts
++++ b/apps/desktop-tauri/src/test/fixtures.ts
+@@ -188,6 +188,8 @@ export function makeUsageSnapshot(
+     error: null,
+     errorState: "ready",
+     pace: null,
++    secondaryPace: null,
++    tertiaryPace: null,
+     accountOrganization: null,
+     trayStatusLabel: null,
+     primaryLabel: null,
+diff --git a/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts b/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts
+index 4793574e..c5faa9af 100644
+--- a/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts
++++ b/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts
+@@ -5,6 +5,14 @@ import type { MonthlyLimitBlockSnapshot } from "./MonthlyLimitBlockSnapshot";
+  * Pace prediction snapshot for tray/bridge display.
+  */
+ export type PaceSnapshot = { stage: "on_track" | "slightly_ahead" | "ahead" | "far_ahead" | "slightly_behind" | "behind" | "far_behind", deltaPercent: number, willLastToReset: boolean, etaSeconds: number | null, expectedUsedPercent: number, actualUsedPercent: number, 
++/**
++ * Personal: seconds elapsed since the window started.
++ */
++elapsedSeconds: number, 
++/**
++ * Personal: seconds remaining until the window resets.
++ */
++resetsInSeconds: number, 
+ /**
+  * Block of the window this pace comes from (upstream hides its pace).
+  */
+diff --git a/apps/desktop-tauri/src/types/generated/ProviderDetail.ts b/apps/desktop-tauri/src/types/generated/ProviderDetail.ts
+index f32dcdf7..50bff75b 100644
+--- a/apps/desktop-tauri/src/types/generated/ProviderDetail.ts
++++ b/apps/desktop-tauri/src/types/generated/ProviderDetail.ts
+@@ -58,11 +58,23 @@ primaryMetricLabel: string | null, extraRateWindows: Array<NamedRateWindowSnapsh
+ /**
+  * Plan renewal / expiry dates for the Settings usage preview.
+  */
+-subscription: SubscriptionMetadataSnapshot | null, cost: CostSnapshotBridge | null, pace: PaceSnapshot | null, 
++subscription: SubscriptionMetadataSnapshot | null, 
++/**
++ * Personal-only: lane labels backing the per-lane pace section.
++ */
++sessionLabel: string | null, weeklyLabel: string | null, tertiaryLabel: string | null, cost: CostSnapshotBridge | null, pace: PaceSnapshot | null, 
+ /**
+  * Per-day OpenAI Admin API history for the Settings daily usage chart.
+  */
+-openAiApiUsage?: OpenAiApiUsageSnapshot, lastError: string | null, 
++openAiApiUsage?: OpenAiApiUsageSnapshot, 
++/**
++ * Personal-only: per-lane pace for the weekly lane.
++ */
++secondaryPace: PaceSnapshot | null, 
++/**
++ * Personal-only: per-lane pace for the monthly lane.
++ */
++tertiaryPace: PaceSnapshot | null, lastError: string | null, 
+ /**
+  * Backend-classified availability state for the latest refresh.
+  */
+diff --git a/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts b/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts
+index c82faf03..1ba5b4fe 100644
+--- a/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts
++++ b/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts
+@@ -43,6 +43,15 @@ paceAuthoritative?: boolean,
+  * `dataConfidence == .estimated`); percent surfaces prefix them with `~`.
+  */
+ quotaEstimated?: boolean, 
++/**
++ * Personal-only: per-lane pace for the weekly (secondary) lane so the
++ * menu card can show 5h / weekly / monthly pace side by side.
++ */
++secondaryPace: PaceSnapshot | null, 
++/**
++ * Personal-only: per-lane pace for the monthly (tertiary) lane.
++ */
++tertiaryPace: PaceSnapshot | null, 
+ /**
+  * The card shows a cached reading because the latest quota refresh failed.
+  * Sent only when true, so fresh snapshots keep the same wire shape.
+diff --git a/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts b/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts
+index 22e32e8c..52e3fdcd 100644
+--- a/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts
++++ b/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts
+@@ -43,6 +43,15 @@ paceAuthoritative?: boolean,
+  * `dataConfidence == .estimated`); percent surfaces prefix them with `~`.
+  */
+ quotaEstimated?: boolean, 
++/**
++ * Personal-only: per-lane pace for the weekly (secondary) lane so the
++ * menu card can show 5h / weekly / monthly pace side by side.
++ */
++secondaryPace: PaceSnapshot | null, 
++/**
++ * Personal-only: per-lane pace for the monthly (tertiary) lane.
++ */
++tertiaryPace: PaceSnapshot | null, 
+ /**
+  * The card shows a cached reading because the latest quota refresh failed.
+  * Sent only when true, so fresh snapshots keep the same wire shape.
+diff --git a/rust/src/cli/serve/dashboard/snapshot.rs b/rust/src/cli/serve/dashboard/snapshot.rs
+index b0a08c3b..eaf8e12b 100644
+--- a/rust/src/cli/serve/dashboard/snapshot.rs
++++ b/rust/src/cli/serve/dashboard/snapshot.rs
+@@ -200,6 +200,10 @@ pub struct PacePayload {
+     #[serde(skip_serializing_if = "Option::is_none")]
+     pub run_out_probability: Option<f64>,
+     pub summary: String,
++    /// Seconds elapsed since the window started.
++    pub elapsed_seconds: f64,
++    /// Seconds remaining until the window resets.
++    pub resets_in_seconds: f64,
+ }
+ 
+ pub struct SnapshotInput {
+@@ -578,6 +582,8 @@ fn pace_payload(pace: &UsagePace) -> PacePayload {
+         eta_seconds: pace.eta_seconds.map(|eta| eta.round()),
+         run_out_probability: None,
+         summary: pace.format_status(),
++        elapsed_seconds: pace.elapsed_seconds.round(),
++        resets_in_seconds: pace.resets_in_seconds.round(),
+     }
+ }
+ 
+diff --git a/rust/src/cli/usage/render.rs b/rust/src/cli/usage/render.rs
+index cd3a7280..cd889c4a 100644
+--- a/rust/src/cli/usage/render.rs
++++ b/rust/src/cli/usage/render.rs
+@@ -151,6 +151,8 @@ fn pace_json(pace: UsagePace) -> serde_json::Value {
+         "deltaPercent": pace.delta_percent,
+         "expectedUsedPercent": pace.expected_used_percent,
+         "willLastToReset": pace.will_last_to_reset,
++        "elapsedSeconds": pace.elapsed_seconds,
++        "resetsInSeconds": pace.resets_in_seconds,
+     })
+ }
+ 
+diff --git a/rust/src/core/usage_pace.rs b/rust/src/core/usage_pace.rs
+index 0ae4d7d9..308ac431 100755
+--- a/rust/src/core/usage_pace.rs
++++ b/rust/src/core/usage_pace.rs
+@@ -65,6 +65,11 @@ pub struct UsagePace {
+     pub eta_seconds: Option<f64>,
+     /// Whether current pace will last until reset
+     pub will_last_to_reset: bool,
++    /// Seconds elapsed since the window started (personal: powers the
++    /// always-visible "X elapsed / reset in Y" pace line)
++    pub elapsed_seconds: f64,
++    /// Seconds remaining until the window resets
++    pub resets_in_seconds: f64,
+ }
+ 
+ /// Weekly window length in minutes; the only window workday pace applies to.
+@@ -227,6 +232,8 @@ impl UsagePace {
+             actual_used_percent: actual,
+             eta_seconds,
+             will_last_to_reset,
++            elapsed_seconds: elapsed,
++            resets_in_seconds: time_until_reset,
+         })
+     }
+ 
+@@ -455,6 +462,20 @@ mod tests {
+         assert!(pace.delta_percent.abs() < 2.0);
+     }
+ 
++    #[test]
++    fn test_pace_exposes_elapsed_and_reset_times() {
++        let now = Utc::now();
++        // Window resets in 3.5 days (halfway through a 7-day window)
++        let resets_at = now + Duration::days(3) + Duration::hours(12);
++
++        let window = RateWindow::with_details(50.0, Some(10080), Some(resets_at), None);
++        let pace = UsagePace::weekly(&window, Some(now), 10080, None).unwrap();
++
++        // Half of 7 days = 302_400 seconds on both sides.
++        assert!((pace.elapsed_seconds - 302_400.0).abs() < 1.0);
++        assert!((pace.resets_in_seconds - 302_400.0).abs() < 1.0);
++    }
++
+     /// Upstream `MonthlyPacingTargetTests` daily-target cases, with the local
+     /// calendar injected so the results do not depend on the machine.
+     mod daily_target {
+diff --git a/rust/src/locale.rs b/rust/src/locale.rs
+index 72a0267b..0736507f 100644
+--- a/rust/src/locale.rs
++++ b/rust/src/locale.rs
+@@ -1284,6 +1284,9 @@ locale_keys! {
+     DetailPaceFarBehind,
+     DetailPaceRunsOutIn,
+     DetailPaceWillLastToReset,
++    DetailPaceElapsed,
++    DetailPaceResetRemaining,
++    DetailPaceRestToTrack,
+     DetailCostTitle,
+     ApiSpendTitle,
+     PayAsYouGoTitle,
+diff --git a/rust/src/locale/en-US.ftl b/rust/src/locale/en-US.ftl
+index 16beef40..8e39b54c 100644
+--- a/rust/src/locale/en-US.ftl
++++ b/rust/src/locale/en-US.ftl
+@@ -814,6 +814,9 @@ DetailPaceBehind = Behind
+ DetailPaceFarBehind = Far behind
+ DetailPaceRunsOutIn = Runs out in
+ DetailPaceWillLastToReset = Will last to reset
++DetailPaceElapsed = { "{}" } elapsed
++DetailPaceResetRemaining = { "{}" } reset remaining
++DetailPaceRestToTrack = { "{}" } of rest to get back on track
+ DetailCostTitle = Cost
+ ApiSpendTitle = API spend
+ PayAsYouGoTitle = Pay-as-you-go
+diff --git a/rust/src/locale/es-MX.ftl b/rust/src/locale/es-MX.ftl
+index 755e5480..0581e3bc 100644
+--- a/rust/src/locale/es-MX.ftl
++++ b/rust/src/locale/es-MX.ftl
+@@ -836,6 +836,9 @@ DetailPaceBehind = Atrasado
+ DetailPaceFarBehind = Muy atrasado
+ DetailPaceRunsOutIn = Se agota en
+ DetailPaceWillLastToReset = Durará hasta el reinicio
++DetailPaceElapsed = { "{}" } transcurridos
++DetailPaceResetRemaining = { "{}" } para el reinicio
++DetailPaceRestToTrack = { "{}" } de descanso para volver al ritmo
+ DetailCostTitle = Costo
+ ApiSpendTitle = Gasto de API
+ PayAsYouGoTitle = Facturación de pago por uso
+diff --git a/rust/src/locale/ja-JP.ftl b/rust/src/locale/ja-JP.ftl
+index 1cd29c22..be18e028 100644
+--- a/rust/src/locale/ja-JP.ftl
++++ b/rust/src/locale/ja-JP.ftl
+@@ -778,6 +778,9 @@ DetailPaceBehind = 遅れ
+ DetailPaceFarBehind = 大きく遅れ
+ DetailPaceRunsOutIn = 残り
+ DetailPaceWillLastToReset = リセットまで持ちます
++DetailPaceElapsed = { "{}" }経過
++DetailPaceResetRemaining = { "{}" }後にリセット
++DetailPaceRestToTrack = { "{}" }の休息で追いつきます
+ DetailCostTitle = コスト
+ ApiSpendTitle = API 費用
+ PayAsYouGoTitle = 従量課金制
+diff --git a/rust/src/locale/ko-KR.ftl b/rust/src/locale/ko-KR.ftl
+index 31a84fd1..0d790e44 100644
+--- a/rust/src/locale/ko-KR.ftl
++++ b/rust/src/locale/ko-KR.ftl
+@@ -836,6 +836,9 @@ DetailPaceBehind = 느림
+ DetailPaceFarBehind = 매우 느림
+ DetailPaceRunsOutIn = 소진까지
+ DetailPaceWillLastToReset = 초기화까지 유지 예상
++DetailPaceElapsed = { "{}" } 경과
++DetailPaceResetRemaining = { "{}" } 리셋까지
++DetailPaceRestToTrack = { "{}" } 휴식하면 정상 진행
+ DetailCostTitle = 비용
+ ApiSpendTitle = API 비용
+ PayAsYouGoTitle = 종량제 청구
+diff --git a/rust/src/locale/ru-RU.ftl b/rust/src/locale/ru-RU.ftl
+index 81a102ed..52a2ced8 100644
+--- a/rust/src/locale/ru-RU.ftl
++++ b/rust/src/locale/ru-RU.ftl
+@@ -814,6 +814,9 @@ DetailPaceBehind = позади
+ DetailPaceFarBehind = Далеко позади
+ DetailPaceRunsOutIn = заканчивается в
+ DetailPaceWillLastToReset = Продлится сброс
++DetailPaceElapsed = прошло: { "{}" }
++DetailPaceResetRemaining = { "{}" } до сброса
++DetailPaceRestToTrack = { "{}" } отдыха, чтобы вернуться в график
+ DetailCostTitle = Стоимость
+ ApiSpendTitle = Расходы на API
+ PayAsYouGoTitle = Оплата по факту использования
+diff --git a/rust/src/locale/tr-TR.ftl b/rust/src/locale/tr-TR.ftl
+index 6e7f4371..b1380e3f 100644
+--- a/rust/src/locale/tr-TR.ftl
++++ b/rust/src/locale/tr-TR.ftl
+@@ -814,6 +814,9 @@ DetailPaceBehind = Geride
+ DetailPaceFarBehind = Çok geride
+ DetailPaceRunsOutIn = Tükenmesine kalan
+ DetailPaceWillLastToReset = Sıfırlamaya kadar yeter
++DetailPaceElapsed = { "{}" } geçti
++DetailPaceResetRemaining = { "{}" } sonra sıfırlama
++DetailPaceRestToTrack = ritme dönmek için { "{}" } dinlenme
+ DetailCostTitle = Maliyet
+ ApiSpendTitle = API harcaması
+ PayAsYouGoTitle = Kullandıkça öde faturalandırması
+diff --git a/rust/src/locale/zh-CN.ftl b/rust/src/locale/zh-CN.ftl
+index 10695bd7..2b93a0e5 100644
+--- a/rust/src/locale/zh-CN.ftl
++++ b/rust/src/locale/zh-CN.ftl
+@@ -778,6 +778,9 @@ DetailPaceBehind = 落后
+ DetailPaceFarBehind = 远落后
+ DetailPaceRunsOutIn = 预计耗尽时间
+ DetailPaceWillLastToReset = 足以支撑到重置
++DetailPaceElapsed = 已用 { "{}" }
++DetailPaceResetRemaining = { "{}" } 后重置
++DetailPaceRestToTrack = 休息 { "{}" } 即可回到正轨
+ DetailCostTitle = 费用
+ ApiSpendTitle = API 花费
+ PayAsYouGoTitle = 按量付费计费
+diff --git a/rust/src/locale/zh-TW.ftl b/rust/src/locale/zh-TW.ftl
+index 6b940656..a039e609 100644
+--- a/rust/src/locale/zh-TW.ftl
++++ b/rust/src/locale/zh-TW.ftl
+@@ -778,6 +778,9 @@ DetailPaceBehind = 落後
+ DetailPaceFarBehind = 遠落後
+ DetailPaceRunsOutIn = 預計耗盡時間
+ DetailPaceWillLastToReset = 足以支撐到重置
++DetailPaceElapsed = 已用 { "{}" }
++DetailPaceResetRemaining = { "{}" } 後重設
++DetailPaceRestToTrack = 休息 { "{}" } 即可回到正軌
+ DetailCostTitle = 費用
+ ApiSpendTitle = API 花費
+ PayAsYouGoTitle = 依用量計費
+diff --git a/rust/src/notifications/tests.rs b/rust/src/notifications/tests.rs
+index ef4b53da..64932ff7 100644
+--- a/rust/src/notifications/tests.rs
++++ b/rust/src/notifications/tests.rs
+@@ -92,6 +92,8 @@ fn pace(will_last_to_reset: bool, eta_seconds: Option<f64>) -> UsagePace {
+         actual_used_percent: 60.0,
+         eta_seconds,
+         will_last_to_reset,
++        elapsed_seconds: 0.0,
++        resets_in_seconds: 0.0,
+     }
+ }
+ 

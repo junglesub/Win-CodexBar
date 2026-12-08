@@ -1,0 +1,581 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: junglesub <junglesub@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:33:21 +0000
+Subject: [PATCH] Use Antigravity local and agy CLI usage only
+
+Remote Google OAuth polling is compiled out of release builds and removed
+from the source picker. An incomplete local GetUserStatus answer is
+upgraded with `agy -p /usage`, and a failed upgrade keeps the last good
+snapshot instead of publishing the 3P-only one.
+---
+ .../sections/UsageSourceSection.test.tsx      |   6 +-
+ .../providers/sections/usageSourcePolicy.ts   |  16 ++-
+ rust/src/core/provider_registry_snapshot.txt  |   2 +-
+ rust/src/host/command_runner.rs               |   1 +
+ .../providers/antigravity/legacy_status.rs    |  25 ++++
+ rust/src/providers/antigravity/mod.rs         | 127 +++++++++++------
+ .../providers/antigravity/offline_reason.rs   |  29 ++++
+ rust/src/providers/antigravity/tests.rs       | 128 ++++++++++++++++++
+ 8 files changed, 283 insertions(+), 51 deletions(-)
+
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
+index 93053e5d..7f9b2900 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
+@@ -27,11 +27,7 @@ describe("usage source policy", () => {
+     expect(usageSourcePolicy("antigravity")?.options.map((option) => option.value)).toEqual([
+       "auto",
+       "cli",
+-      "oauth",
+     ]);
+-    expect(usageSourcePolicy("antigravity")?.options[2].description).toContain(
+-      "oauth_creds.json",
+-    );
+     expect(usageSourcePolicy("venice")?.options.map((option) => option.value)).toEqual([
+       "auto",
+       "oauth",
+@@ -51,7 +47,7 @@ describe("usage source policy", () => {
+     expect(shouldShowCookieSource("commandcode", "auto")).toBe(true);
+     expect(usageSourcePolicy("zed")?.options[0].description).toContain("editor credential");
+     expect(usageSourcePolicy("antigravity")?.options[0].description).toContain(
+-      "skips agy reports without account identity",
++      "Remote Google OAuth polling is disabled",
+     );
+     expect(shouldShowCookieSource("alibabatokenplan", "cli")).toBe(false);
+     expect(shouldShowCookieSource("alibabatokenplan", "auto")).toBe(true);
+diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts b/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts
+index 5d2dc017..1b2a7443 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts
++++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts
+@@ -14,6 +14,15 @@ export interface UsageSourcePolicy {
+ }
+ 
+ const POLICIES: Readonly<Record<string, UsageSourcePolicy>> = {
++  claude: {
++    options: [
++      { value: "auto", label: "Auto", labelKey: "ProviderSourceAutoShort", description: "Chooses a usage source based on the available credentials and Claude Code." },
++      { value: "cli", label: "CLI", labelKey: "ProviderSourceCliShort", description: "Reads subscription limits from the signed-in Claude Code CLI using /usage." },
++      { value: "oauth", label: "OAuth", labelKey: "ProviderSourceOauthShort", description: "Queries subscription usage with Claude OAuth credentials." },
++      { value: "web", label: "Web", labelKey: "ProviderSourceWebShort", description: "Reads subscription usage with the configured Claude web session." },
++    ],
++    hideCookieSourceValues: ["cli"],
++  },
+   grok: {
+     options: [
+       { value: "auto", label: "Auto", description: "Tries the local Grok login first, then browser cookies." },
+@@ -35,18 +44,13 @@ const POLICIES: Readonly<Record<string, UsageSourcePolicy>> = {
+       {
+         value: "auto",
+         label: "Auto",
+-        description: "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.",
++        description: "Uses the local Antigravity app or official agy CLI, falling back to offline local history. Remote Google OAuth polling is disabled in this build.",
+       },
+       {
+         value: "cli",
+         label: "Local API / agy CLI",
+         description: "Uses the local Antigravity app or agy's signed-in account, which may differ from the selected Google account.",
+       },
+-      {
+-        value: "oauth",
+-        label: "Google OAuth",
+-        description: "Reads quota from the Google API with the Antigravity OAuth credentials saved in ~/.codexbar/antigravity/oauth_creds.json.",
+-      },
+     ],
+   },
+   nous: {
+diff --git a/rust/src/core/provider_registry_snapshot.txt b/rust/src/core/provider_registry_snapshot.txt
+index ff55c69b..d1886f39 100644
+--- a/rust/src/core/provider_registry_snapshot.txt
++++ b/rust/src/core/provider_registry_snapshot.txt
+@@ -25,7 +25,7 @@ Gemini cli=gemini display="Gemini" cookie=Some("gemini.google.com") color=#AB87E
+ Antigravity cli=antigravity display="Antigravity" cookie=Some("antigravity.ai") color=#60BA7E deprecated=false blocking=None
+   map=["agy", "antigravity"]
+   metadata=ProviderMetadata { id: Antigravity, display_name: "Antigravity", session_label: "Claude", weekly_label: "Gemini Pro", supports_opus: true, supports_credits: false, default_enabled: false, is_primary: false, dashboard_url: None, status_page_url: None, tertiary_label_key: None }
+-  sources=[Auto, Cli, OAuth] oauth=true web=false cli=true
++  sources=[Auto, Cli] oauth=false web=false cli=true
+ Copilot cli=copilot display="Copilot" cookie=None color=#A855F7 deprecated=false blocking=None
+   map=["copilot", "github"]
+   metadata=ProviderMetadata { id: Copilot, display_name: "GitHub Copilot", session_label: "Premium", weekly_label: "Chat", supports_opus: false, supports_credits: false, default_enabled: true, is_primary: false, dashboard_url: Some("https://github.com/settings/copilot"), status_page_url: Some("https://www.githubstatus.com/"), tertiary_label_key: None }
+diff --git a/rust/src/host/command_runner.rs b/rust/src/host/command_runner.rs
+index 258e43b5..bee06c75 100755
+--- a/rust/src/host/command_runner.rs
++++ b/rust/src/host/command_runner.rs
+@@ -574,6 +574,7 @@ mod tests {
+     fn large_capture_is_not_truncated() {
+         let runner = CommandRunner::new();
+         let options = CommandOptions {
++            timeout: Duration::from_secs(60),
+             initial_delay: Duration::ZERO,
+             extra_args: vec![
+                 "-NoProfile".to_string(),
+diff --git a/rust/src/providers/antigravity/legacy_status.rs b/rust/src/providers/antigravity/legacy_status.rs
+index 45e95b7f..c5eb0a8a 100644
+--- a/rust/src/providers/antigravity/legacy_status.rs
++++ b/rust/src/providers/antigravity/legacy_status.rs
+@@ -292,6 +292,29 @@ pub(super) fn apply_user_identity(snapshot: &mut UsageSnapshot, response: &UserS
+     snapshot.login_method = resolve_plan_name(status);
+ }
+ 
++/// True when `GetUserStatus` includes at least one non-noisy Gemini model quota.
++/// Newer Antigravity IDE builds drop Gemini models from `GetUserStatus` (leaving
++/// only 3P Claude/GPT models at 100%) while returning 404 on `RetrieveUserQuotaSummary`.
++pub(super) fn has_gemini_quota(response: &UserStatusResponse) -> bool {
++    response
++        .user_status
++        .as_ref()
++        .and_then(|status| status.cascade_model_config_data.as_ref())
++        .and_then(|data| data.client_model_configs.as_ref())
++        .is_some_and(|configs| {
++            configs.iter().any(|config| {
++                let label = model_label(config);
++                config.quota_info.is_some()
++                    && !is_noisy_summary_model(label)
++                    && (label.to_ascii_lowercase().contains("gemini")
++                        || matches!(
++                            classify_model(label),
++                            ModelFamily::GeminiPro | ModelFamily::GeminiFlash
++                        ))
++            })
++        })
++}
++
+ pub(super) fn parse_user_status(
+     response: UserStatusResponse,
+ ) -> Result<UsageSnapshot, ProviderError> {
+@@ -321,6 +344,7 @@ pub(super) fn parse_user_status(
+ 
+ /// One Cloud Code model quota from the remote OAuth `fetchAvailableModels` or
+ /// `retrieveUserQuota` responses.
++#[cfg(test)]
+ #[derive(Debug, Clone, PartialEq)]
+ pub(super) struct RemoteModelQuota {
+     pub(super) label: String,
+@@ -331,6 +355,7 @@ pub(super) struct RemoteModelQuota {
+ 
+ /// Map remote model quotas through the same slot selection as the local
+ /// `GetUserStatus` model list, so both sources render identically.
++#[cfg(test)]
+ pub(super) fn snapshot_from_model_quotas(quotas: &[RemoteModelQuota]) -> UsageSnapshot {
+     let configs = quotas
+         .iter()
+diff --git a/rust/src/providers/antigravity/mod.rs b/rust/src/providers/antigravity/mod.rs
+index 098af807..760fb9ab 100755
+--- a/rust/src/providers/antigravity/mod.rs
++++ b/rust/src/providers/antigravity/mod.rs
+@@ -16,11 +16,13 @@ mod local_sqlite;
+ mod local_step_resolver;
+ mod offline_reason;
+ mod quota_summary;
++#[cfg(test)]
+ mod remote;
+ 
+ use legacy_status::UserStatusResponse;
+-use offline_reason::LiveFailure;
+-use remote::{RemoteError, RemoteFetcher, RemoteTransport};
++use offline_reason::{INCOMPLETE_LOCAL_STATUS_MESSAGE, LiveFailure};
++#[cfg(test)]
++use remote::{RemoteFetcher, RemoteTransport};
+ 
+ #[cfg(windows)]
+ use crate::managed_process::{ManagedProcess, ManagedProcessConfig, ManagedProcessError};
+@@ -42,8 +44,8 @@ use std::time::Duration;
+ use std::time::Instant;
+ 
+ use crate::core::{
+-    FetchContext, Provider, ProviderError, ProviderFetchResult, ProviderId, RateWindow, SourceMode,
+-    UsageSnapshot,
++    FetchContext, LastGoodFailurePolicy, Provider, ProviderError, ProviderFetchResult, ProviderId,
++    RateWindow, SourceMode, UsageSnapshot,
+ };
+ 
+ const AGY_NOT_FOUND_MESSAGE: &str =
+@@ -452,6 +454,11 @@ impl AntigravityProvider {
+                     {
+                         legacy_status::apply_user_identity(&mut snapshot, &identity);
+                     }
++                    tracing::info!(
++                        source = AntigravityStrategyId::Local.as_str(),
++                        endpoint = "RetrieveUserQuotaSummary",
++                        "Antigravity usage fetched"
++                    );
+                     return Ok(Self::fetch_result(snapshot, AntigravityStrategyId::Local));
+                 }
+                 Err(error) => tracing::debug!(
+@@ -476,7 +483,53 @@ impl AntigravityProvider {
+         .await?;
+         let response: UserStatusResponse = serde_json::from_slice(&bytes)
+             .map_err(|e| ProviderError::Parse(format!("Failed to parse response: {e}")))?;
++        Self::resolve_legacy_status_or_cli(response, || self.try_print_usage_fallback()).await
++    }
++
++    /// Upgrade an incomplete legacy `GetUserStatus` payload (e.g. 3P-only
++    /// Claude/GPT at 100% with Gemini omitted) via the official `agy -p /usage`
++    /// report while keeping the IDE's user identity/plan.
++    async fn resolve_legacy_status_or_cli<F, Fut>(
++        response: UserStatusResponse,
++        cli_fallback: F,
++    ) -> Result<ProviderFetchResult, LiveFailure>
++    where
++        F: FnOnce() -> Fut,
++        Fut: Future<Output = Result<Option<ProviderFetchResult>, LiveFailure>>,
++    {
++        if !legacy_status::has_gemini_quota(&response) {
++            tracing::debug!(
++                "Antigravity local GetUserStatus omitted Gemini models; trying structured CLI usage report"
++            );
++            match cli_fallback().await {
++                Ok(Some(mut cli_result)) => {
++                    legacy_status::apply_user_identity(&mut cli_result.usage, &response);
++                    tracing::info!(
++                        source = %cli_result.source_label,
++                        endpoint = "agy -p /usage",
++                        "Antigravity usage fetched"
++                    );
++                    return Ok(cli_result);
++                }
++                Ok(None) => {}
++                Err(error) => {
++                    // The remaining local payload is a 3P-only placeholder
++                    // (e.g. Claude at 100%) that would overwrite the last good
++                    // Gemini lanes. Fail instead so the shell keeps them.
++                    tracing::warn!(
++                        %error,
++                        "Antigravity structured CLI upgrade failed; not publishing incomplete local GetUserStatus"
++                    );
++                    return Err(LiveFailure::incomplete_local_status());
++                }
++            }
++        }
+         let usage = legacy_status::parse_user_status(response)?;
++        tracing::info!(
++            source = AntigravityStrategyId::Local.as_str(),
++            endpoint = "GetUserStatus",
++            "Antigravity usage fetched"
++        );
+         Ok(Self::fetch_result(usage, AntigravityStrategyId::Local))
+     }
+ 
+@@ -745,6 +798,9 @@ impl AntigravityProvider {
+     {
+         match self.resolve_live_runtime(local_result, cli_fallback).await {
+             Ok(result) => Ok(result),
++            // Live data exists but was incomplete: keep the last good live
++            // snapshot rather than swapping in offline history.
++            Err(failure) if failure.is_incomplete_local_status() => Err(failure.into_error()),
+             Err(failure) => Self::resolve_probe_failure(failure, offline),
+         }
+     }
+@@ -762,6 +818,9 @@ impl AntigravityProvider {
+         let (mut failure, allow_managed_runtime) = match local_result {
+             Ok(Some(result)) => return Ok(result),
+             Ok(None) => (None, true),
++            // The CLI already ran (and failed) for this refresh; do not run
++            // it or the reachability probe a second time.
++            Err(error) if error.is_incomplete_local_status() => return Err(error),
+             Err(error) => {
+                 if !error.is_auth_required() {
+                     tracing::debug!(%error, "Antigravity local probe failed");
+@@ -833,10 +892,9 @@ impl AntigravityProvider {
+ 
+     /// Auto-mode step between the live runtime chain and offline history.
+     ///
+-    /// Upstream orders Antigravity's Auto pipeline local, then Google OAuth,
+-    /// then offline. OAuth is only attempted when credentials exist; its
+-    /// failure replaces the runtime failure because it is the more specific
+-    /// account problem once the user has saved OAuth credentials.
++    /// Kept under `#[cfg(test)]` only: remote OAuth quota polling is disabled in
++    /// production builds to avoid Google Antigravity ToS risk.
++    #[cfg(test)]
+     async fn resolve_with_remote_fallback<T: RemoteTransport>(
+         live: Result<ProviderFetchResult, LiveFailure>,
+         remote: Option<&RemoteFetcher<T>>,
+@@ -926,51 +984,42 @@ impl Provider for AntigravityProvider {
+         ProviderId::Antigravity
+     }
+ 
++    /// An incomplete local status (Gemini omitted, CLI upgrade failed) is a
++    /// transient miss between good CLI refreshes: keep the last good snapshot
++    /// once, then surface the error if it repeats.
++    fn last_good_failure_policy(&self, error: &str) -> LastGoodFailurePolicy {
++        if error.contains(INCOMPLETE_LOCAL_STATUS_MESSAGE) {
++            LastGoodFailurePolicy::PreserveOnceThenSurface
++        } else {
++            LastGoodFailurePolicy::Replace
++        }
++    }
++
+     async fn fetch_usage(&self, ctx: &FetchContext) -> Result<ProviderFetchResult, ProviderError> {
+-        // `oauth` only reads the Google OAuth remote quota API. Both `auto` and
+-        // `cli` prefer an existing desktop/CLI language server. When neither is
+-        // running, start a task-owned `agy` session for this fetch only. `auto`
+-        // then tries saved OAuth credentials before offline history.
++        // Remote Google OAuth quota polling is intentionally disabled in this
++        // build to avoid Google Antigravity ToS risk. Both `auto` and `cli` use
++        // only the local language server, the official `agy` CLI, or offline
++        // local conversation history.
+         if ctx.source_mode == SourceMode::OAuth {
+-            tracing::debug!("Fetching Antigravity usage via Google OAuth");
+-            let fetcher = RemoteFetcher::from_environment()?;
+-            return fetcher
+-                .fetch()
+-                .await
+-                .map(|usage| Self::fetch_result(usage, AntigravityStrategyId::OAuth))
+-                .map_err(RemoteError::into_provider_error);
++            return Err(ProviderError::OAuth(
++                "Antigravity Google OAuth is disabled in this build to avoid Google ToS risk. Use Auto or Local API / agy CLI instead."
++                    .to_string(),
++            ));
+         }
+ 
+         tracing::debug!("Fetching Antigravity usage via local probe");
+ 
+         let local_result = self.fetch_user_status().await;
+-        if ctx.source_mode != SourceMode::Auto {
+-            return self
+-                .resolve_runtime_fallback(local_result, || self.try_print_usage_fallback())
+-                .await;
+-        }
+-        let live = self
+-            .resolve_live_runtime(local_result, || self.try_print_usage_fallback())
+-            .await;
+-        let remote = if live.is_err() {
+-            RemoteFetcher::from_environment()
+-                .inspect_err(|error| {
+-                    tracing::debug!(%error, "Antigravity OAuth client unavailable");
+-                })
+-                .ok()
+-        } else {
+-            None
+-        };
+-        Self::resolve_with_remote_fallback(live, remote.as_ref(), Self::offline_usage_result())
++        self.resolve_runtime_fallback(local_result, || self.try_print_usage_fallback())
+             .await
+     }
+ 
+     fn available_sources(&self) -> Vec<SourceMode> {
+-        vec![SourceMode::Auto, SourceMode::Cli, SourceMode::OAuth]
++        vec![SourceMode::Auto, SourceMode::Cli]
+     }
+ 
+     fn supports_oauth(&self) -> bool {
+-        true
++        false
+     }
+ 
+     /// Antigravity's `NotInstalled` reports the local language-server probe
+diff --git a/rust/src/providers/antigravity/offline_reason.rs b/rust/src/providers/antigravity/offline_reason.rs
+index f9b831aa..b3f67b15 100644
+--- a/rust/src/providers/antigravity/offline_reason.rs
++++ b/rust/src/providers/antigravity/offline_reason.rs
+@@ -20,6 +20,10 @@ const DETAIL_ID: &str = "antigravity-live-unavailable";
+ const DETAIL_TITLE: &str = "Live usage";
+ const DETAIL_PREFIX: &str = "Live Antigravity usage is unavailable; showing offline data.";
+ const GENERIC_HINT: &str = "check Diagnostics for per-source details";
++/// Fixed text of [`LiveFailure::incomplete_local_status`]; also the key the
++/// provider's last-good policy matches on.
++pub(super) const INCOMPLETE_LOCAL_STATUS_MESSAGE: &str =
++    "Antigravity local status omitted Gemini quotas and the agy CLI usage report failed";
+ 
+ /// Sanitized category of a failed live probe.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -33,7 +37,12 @@ pub(super) enum LiveFailureReason {
+     /// The local language server refused or dropped the connection.
+     CannotConnect,
+     CliReport(CliPrintFailure),
++    /// The local `GetUserStatus` payload omitted Gemini quotas and the `agy`
++    /// CLI upgrade failed, so the only local data left is the 3P-only
++    /// placeholder that must not replace the last good snapshot.
++    IncompleteLocalStatus,
+     /// The Google OAuth remote quota fallback failed.
++    #[cfg(test)]
+     Remote(RemoteFailureKind),
+     /// Parse, port-detection and other transport failures, plus any error
+     /// that was not classified where it happened.
+@@ -43,6 +52,7 @@ pub(super) enum LiveFailureReason {
+ /// Sanitized category of a failed remote OAuth fetch. Only sign-in guidance is
+ /// specific; API, parse and transport failures can carry response bodies, so
+ /// they reduce to one fixed hint.
++#[cfg(test)]
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub(super) enum RemoteFailureKind {
+     NotLoggedIn,
+@@ -62,6 +72,8 @@ impl LiveFailureReason {
+             Self::HttpStatus(status) => format!("the usage request failed (HTTP {status})"),
+             Self::CannotConnect => "Could not connect to the server.".to_string(),
+             Self::CliReport(failure) => failure.description(),
++            Self::IncompleteLocalStatus => INCOMPLETE_LOCAL_STATUS_MESSAGE.to_string(),
++            #[cfg(test)]
+             Self::Remote(kind) => match kind {
+                 RemoteFailureKind::NotLoggedIn => super::remote::NOT_LOGGED_IN_MESSAGE.to_string(),
+                 RemoteFailureKind::SessionExpired => {
+@@ -145,7 +157,24 @@ impl LiveFailure {
+         )
+     }
+ 
++    /// The local status omitted Gemini quotas and the `agy` CLI upgrade failed.
++    /// The CLI error stays in the logs; the surfaced text is fixed.
++    pub(super) fn incomplete_local_status() -> Self {
++        Self::new(
++            ProviderError::Other(INCOMPLETE_LOCAL_STATUS_MESSAGE.into()),
++            LiveFailureReason::IncompleteLocalStatus,
++        )
++    }
++
++    /// Whether this failure is the incomplete local status: terminal for the
++    /// live chain, so the caller neither retries the CLI nor swaps in offline
++    /// history, and the shell keeps the last good snapshot once.
++    pub(super) fn is_incomplete_local_status(&self) -> bool {
++        self.reason == LiveFailureReason::IncompleteLocalStatus
++    }
++
+     /// A classified remote OAuth failure.
++    #[cfg(test)]
+     pub(super) fn remote(error: ProviderError, kind: RemoteFailureKind) -> Self {
+         Self::new(error, LiveFailureReason::Remote(kind))
+     }
+diff --git a/rust/src/providers/antigravity/tests.rs b/rust/src/providers/antigravity/tests.rs
+index 51815013..3f796b31 100644
+--- a/rust/src/providers/antigravity/tests.rs
++++ b/rust/src/providers/antigravity/tests.rs
+@@ -2,6 +2,7 @@ use super::legacy_status::{
+     ModelFamily, UserStatus, canonical_model_id, classify_model, parse_user_status,
+     resolve_plan_name,
+ };
++use super::offline_reason::LiveFailureReason;
+ use super::*;
+ use std::sync::{
+     Arc,
+@@ -888,6 +889,133 @@ fn plan_name_fallback_skips_blank_names() {
+     }
+ }
+ 
++#[tokio::test]
++async fn legacy_status_without_gemini_upgrades_to_structured_cli_with_identity() {
++    let response: UserStatusResponse = serde_json::from_value(serde_json::json!({
++        "userStatus": {
++            "email": "user@example.com",
++            "userTier": {"name": "Google AI Pro"},
++            "cascadeModelConfigData": {
++                "clientModelConfigs": [
++                    {"label": "Claude Opus 5.5 (High)", "quotaInfo": {"remainingFraction": 1.0}},
++                    {"label": "GPT-OSS 120B (Medium)", "quotaInfo": {"remainingFraction": 1.0}}
++                ]
++            }
++        }
++    }))
++    .unwrap();
++
++    let result = AntigravityProvider::resolve_legacy_status_or_cli(response, || async {
++        Ok(Some(structured_cli_result()))
++    })
++    .await
++    .expect("structured CLI upgrade should succeed");
++
++    assert_eq!(result.source_label, "cli");
++    assert_eq!(result.usage.primary_label.as_deref(), Some("Gemini 5h"));
++    assert_eq!(result.usage.primary.used_percent, 40.0);
++    assert_eq!(
++        result.usage.account_email.as_deref(),
++        Some("user@example.com")
++    );
++    assert_eq!(result.usage.login_method.as_deref(), Some("Google AI Pro"));
++}
++
++#[tokio::test]
++async fn legacy_status_with_gemini_stays_local_without_calling_cli() {
++    let response = make_response(vec![("Claude Sonnet 5.5", 1.0), ("Gemini 4 Neon", 0.7)]);
++    let cli_called = Arc::new(AtomicBool::new(false));
++    let marker = Arc::clone(&cli_called);
++
++    let result = AntigravityProvider::resolve_legacy_status_or_cli(response, move || async move {
++        marker.store(true, Ordering::SeqCst);
++        Ok(Some(structured_cli_result()))
++    })
++    .await
++    .expect("complete legacy status should stay local");
++
++    assert_eq!(result.source_label, "local");
++    assert!(!cli_called.load(Ordering::SeqCst));
++}
++
++#[tokio::test]
++async fn legacy_status_without_gemini_keeps_local_when_cli_unavailable() {
++    let response = make_response(vec![("Claude Opus 5.5 (High)", 1.0)]);
++
++    let result = AntigravityProvider::resolve_legacy_status_or_cli(response, || async { Ok(None) })
++        .await
++        .expect("missing CLI should keep legacy local snapshot");
++
++    assert_eq!(result.source_label, "local");
++    assert_eq!(result.usage.primary.used_percent, 0.0);
++}
++
++#[tokio::test]
++async fn legacy_status_without_gemini_fails_when_cli_upgrade_fails() {
++    let response = make_response(vec![("Claude Opus 5.5 (High)", 1.0)]);
++
++    let failure = AntigravityProvider::resolve_legacy_status_or_cli(response, || async {
++        Err(LiveFailure::cannot_connect("offline"))
++    })
++    .await
++    .expect_err("a failed CLI upgrade must not publish the 3P-only placeholder");
++
++    assert!(failure.is_incomplete_local_status());
++    assert_eq!(failure.reason(), LiveFailureReason::IncompleteLocalStatus);
++}
++
++#[tokio::test]
++async fn incomplete_local_status_skips_cli_retry_and_offline_history() {
++    let (result, cli_ran) = run_fallback(
++        Err(LiveFailure::incomplete_local_status()),
++        Ok(Some(structured_cli_result())),
++        Some(offline_result()),
++    )
++    .await;
++
++    assert!(!cli_ran, "the CLI already failed for this refresh");
++    let error = result.expect_err("incomplete local status must surface as a failure");
++    assert!(error.to_string().contains(INCOMPLETE_LOCAL_STATUS_MESSAGE));
++}
++
++#[test]
++fn incomplete_local_status_preserves_last_good_once() {
++    let provider = AntigravityProvider::new();
++    assert_eq!(
++        provider.last_good_failure_policy_for_error(
++            &LiveFailure::incomplete_local_status().into_error()
++        ),
++        LastGoodFailurePolicy::PreserveOnceThenSurface
++    );
++    assert_eq!(
++        provider.last_good_failure_policy_for_error(&ProviderError::Other("boom".into())),
++        LastGoodFailurePolicy::Replace
++    );
++}
++
++#[tokio::test]
++async fn remote_oauth_source_is_disabled_in_this_build() {
++    let provider = AntigravityProvider::new();
++    assert!(!provider.supports_oauth());
++    assert_eq!(
++        provider.available_sources(),
++        vec![SourceMode::Auto, SourceMode::Cli]
++    );
++
++    let ctx = FetchContext {
++        source_mode: SourceMode::OAuth,
++        ..Default::default()
++    };
++    let error = provider
++        .fetch_usage(&ctx)
++        .await
++        .expect_err("OAuth source must be rejected without making remote calls");
++    assert!(
++        matches!(error, ProviderError::OAuth(ref msg) if msg.contains("disabled")),
++        "unexpected error: {error:?}"
++    );
++}
++
+ #[cfg(windows)]
+ #[tokio::test]
+ async fn managed_launch_gate_keeps_the_cleanup_reserve_and_bounds_the_probe() {

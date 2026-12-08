@@ -1,0 +1,16 @@
+# Paths the fork removes from every upstream build: one git pathspec per line.
+# Globs also catch files of the same kind that upstream adds later.
+:(glob)README.*.md
+.circleci/
+.github/CI.md
+.github/ISSUE_TEMPLATE/bug_report.yml
+.github/ISSUE_TEMPLATE/feature_request.yml
+.github/PULL_REQUEST_TEMPLATE.md
+.github/dependabot.yml
+.github/scripts/interaction-guard.mjs
+.github/scripts/interaction-guard.test.mjs
+.github/workflows/interaction-guard.yml
+scripts/circleci-release-build.ps1
+scripts/emit-release-manifest.ps1
+scripts/publish-github-release.ps1
+scripts/release-preflight.ps1

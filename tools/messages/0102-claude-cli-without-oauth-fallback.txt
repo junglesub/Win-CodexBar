@@ -1,0 +1,5 @@
+Keep the Claude CLI source on the CLI
+
+The CLI source no longer falls back to OAuth when the CLI probe fails, so
+an explicit CLI choice never reads another account. The probe also
+reports a pending workspace-trust prompt instead of a parse error.

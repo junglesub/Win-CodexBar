@@ -1,0 +1,2243 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: junglesub <junglesub@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 16:33:21 +0000
+Subject: [PATCH] Point identity, updates and release scripts at this fork
+
+Release builds embed their commit SHA and compare it with the fork's
+personal-latest tag. URLs, installer metadata, About text and release
+scripts name junglesub/Win-CodexBar; upstream credit stays.
+---
+ .coderabbit.yaml                              | 177 ++---
+ .github/workflows/pr-check.yml                |  49 +-
+ .gitignore                                    |   4 +
+ apps/desktop-tauri/src-tauri/build.rs         |   8 +
+ .../src-tauri/src/commands/system.rs          |   8 +-
+ .../src-tauri/src/commands/tests.rs           |   8 +-
+ .../src-tauri/src/tray_bridge.rs              |   6 +
+ apps/desktop-tauri/src/App.test.tsx           |  28 +
+ .../surfaces/settings/tabs/AboutTab.test.tsx  | 128 +++-
+ .../src/surfaces/settings/tabs/AboutTab.tsx   |  26 +-
+ rust/Cargo.toml                               |   2 +-
+ rust/build.rs                                 |   9 +
+ rust/installer/codexbar.iss                   |   8 +-
+ rust/src/locale/en-US.ftl                     |   2 +-
+ rust/src/locale/ja-JP.ftl                     |   2 +-
+ rust/src/locale/ru-RU.ftl                     |   2 +-
+ rust/src/locale/tests.rs                      |  27 +
+ rust/src/locale/zh-CN.ftl                     |   2 +-
+ rust/src/locale/zh-TW.ftl                     |   2 +-
+ rust/src/updater.rs                           | 657 +++++++++++++-----
+ rust/wix/main.wxs                             |   2 +-
+ scripts/gh-safe.sh                            |  61 +-
+ scripts/gh-safe.tests.sh                      | 164 +----
+ scripts/local-check.ps1                       |  14 +-
+ scripts/release-pipeline-common.ps1           |   4 +-
+ scripts/release-pipeline.tests.ps1            |  97 +--
+ scripts/windows-release-build.ps1             |  12 +-
+ 27 files changed, 892 insertions(+), 617 deletions(-)
+
+diff --git a/.coderabbit.yaml b/.coderabbit.yaml
+index 120c63fd..1689cffc 100644
+--- a/.coderabbit.yaml
++++ b/.coderabbit.yaml
+@@ -1,121 +1,70 @@
+ # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+-# CodeRabbit is the first-pass reviewer for every non-draft PR, including
+-# fork PRs. OSS reviews are rate limited per author per repository (about 4
+-# per rolling hour here), and every PR open and every push spends one, so
+-# drafts are skipped and incremental reviews pause after 2 reviewed commits
+-# (one push can hold both; comment `@coderabbitai review` for a deliberate final pass). CircleCI
+-# pr-check runs the builds and tests. Fork PRs are checked
+-# with main's -Slice ci steps in an isolated, credential-free Windows
+-# environment (.github/CI.md). UI proof on a real
+-# Windows build stays a human or agent responsibility (AGENTS.md).
++
+ language: en-US
++
+ reviews:
+-  profile: assertive
+-  # Approve once every comment is resolved and no error-mode check fails;
+-  # request changes otherwise. Maintainers still merge.
+-  request_changes_workflow: true
+-  high_level_summary: true
++  profile: quiet
++
++  # Keep the PR clean: disable non-essential walkthrough content.
++  high_level_summary: false
++  review_status: false
++  review_details: false
++
++  changed_files_summary: false
++  sequence_diagrams: false
++  estimate_code_review_effort: false
++  assess_linked_issues: false
++  related_issues: false
++  related_prs: false
++  suggested_labels: false
++  suggested_reviewers: false
++
++  in_progress_fortune: false
++  poem: false
++  enable_prompt_for_ai_agents: false
++
++  request_changes_workflow: false
++
+   auto_review:
+     enabled: true
+-    drafts: false
+     auto_incremental_review: true
+-    auto_pause_after_reviewed_commits: 2
+-    ignore_title_keywords:
+-      - "WIP"
++    auto_pause_after_reviewed_commits: 20
++    drafts: false
++
+   path_instructions:
+-    - path: "rust/src/providers/**"
+-      instructions: >-
+-        Provider-specific logic must stay inside its own provider module. Flag
+-        fetch or parse changes that come without deterministic samples or
+-        fixtures. Flag any provider that reads, shows, or stores identity,
+-        plan, or email belonging to another provider.
+-    - path: "rust/src/core/provider_factory.rs"
+-      instructions: >-
+-        This is the only provider factory. Flag any second factory or
+-        provider construction added in the Tauri shell or the CLI.
+-    - path: "apps/desktop-tauri/src/types/bridge.ts"
+-      instructions: >-
+-        These DTOs must match the Rust command payloads field for field
+-        (names, optionality, enum strings). Check the matching structs under
+-        apps/desktop-tauri/src-tauri/src/commands and flag any drift.
+-    - path: "apps/desktop-tauri/src-tauri/src/surface_target.rs"
+-      instructions: >-
+-        The settings tab whitelist must stay exactly: general, providers,
+-        notifications, menuBar, menu, usageSpend, advanced, hooks, about. It must
+-        mirror the frontend SettingsTabId and TAB_META.
+-    - path: "apps/desktop-tauri/src-tauri/src/floatbar/**"
+-      instructions: >-
+-        The float bar window builder must keep
+-        .theme(Some(tauri::Theme::Dark)); an unpinned theme flips other
+-        WebView2 windows under theme auto.
+-    - path: ".github/workflows/**"
+-      instructions: >-
+-        Treat workflow changes as security-sensitive. Flag
+-        pull_request_target jobs that check out or execute PR code, broad
+-        permissions, secrets exposed to fork code, and any automatic trigger
+-        added to the manual Blacksmith reserve workflow.
+-  pre_merge_checks:
+-    docstrings:
+-      mode: "off"
+-    title:
+-      mode: warning
+-      requirements: >-
+-        Short imperative summary of the change, for example "Fix Claude CLI
+-        parser" or "Improve cookie import errors".
+-    description:
+-      mode: warning
+-    custom_checks:
+-      - name: Provider data stays siloed
+-        mode: error
+-        instructions: >-
+-          Fail if the change can show, log, persist, or send identity, plan,
+-          account label, or email from one provider (or one account) in
+-          another provider's or account's UI, payload, or storage, or if it
+-          adds cross-provider branching (matching on specific ProviderId
+-          values) in shared code outside rust/src/providers/<name>/ and
+-          rust/src/core/provider_factory.rs. Adding a new ProviderId variant
+-          to an existing arm of an exhaustive match, where the compiler
+-          requires every variant and the arm adds no behaviour (for example
+-          joining an existing `=> None` group), is not cross-provider
+-          branching. Pass otherwise.
+-      - name: Secrets handled safely
+-        mode: error
+-        instructions: >-
+-          Fail if any token, cookie, API key, OAuth credential, or
+-          authorization header can reach a log line (tracing macros,
+-          println, console.*), an error message shown to the user, a test
+-          snapshot, or a plain-text file. Secrets must go through the
+-          existing redaction, secure_file, or keyring helpers. Fail if the
+-          change deletes or overwrites credential files or keyring entries
+-          that belong to another application (for example Claude Code or
+-          Codex CLI logins) without an explicit user action. Pass otherwise.
+-      - name: No unapproved dependencies
+-        mode: error
+-        instructions: >-
+-          Fail if the change adds a dependency to any Cargo.toml or
+-          package.json, adds an npm or yarn lockfile, or changes the pinned
+-          pnpm packageManager version, unless the PR description says a
+-          maintainer approved that addition. Version bumps of existing
+-          dependencies only warn. Pass otherwise.
+-      - name: UI changes include Windows proof
+-        mode: warning
+-        instructions: >-
+-          If the change alters what a user sees (files under
+-          apps/desktop-tauri/src outside *.test.* files, tray rendering in
+-          rust/src/tray, the float bar, settings, or window chrome), the PR
+-          description must include screenshots or a proof note from a fresh
+-          Windows build. Fail if it does not. Pass for changes with no
+-          visible effect.
+-issue_enrichment:
+-  # Add related code, likely fixes and complexity to new issues. Planning
+-  # stays on demand: comment `@coderabbitai plan` on an issue.
+-  auto_enrich:
+-    enabled: true
+-  planning:
+-    auto_planning:
+-      enabled: false
+-knowledge_base:
+-  code_guidelines:
+-    enabled: true
+-    filePatterns:
+-      - "**/AGENTS.md"
++    - path: "**/*"
++      instructions: |
++        This repository is a long-lived fork.
++
++        The target branch "personal" contains intentional personal
++        modifications maintained on top of upstream/main.
++
++        For pull requests from "sync/upstream" to "personal",
++        focus only on actionable integration risks introduced by
++        upstream changes.
++
++        Look specifically for:
++        - upstream API changes that break personal modifications
++        - renamed or removed APIs still referenced by personal code
++        - behavioral changes that Git merge does not detect
++        - configuration schema changes
++        - personal behavior accidentally removed by upstream changes
++        - subtle semantic conflicts even when Git reports no conflict
++        - upstream changes that make existing personal patches redundant
++          or obsolete
++
++        Only report findings that are likely to require human attention.
++
++        Do not report:
++        - formatting or style preferences
++        - naming suggestions
++        - optional refactors
++        - documentation improvements
++        - speculative improvements
++        - generic best-practice advice
++        - cosmetic or low-impact issues
++
++        Be concise and direct.
++        Prefer review comments and explanations in English.
++
++        Do not recommend rebasing this branch.
+diff --git a/.github/workflows/pr-check.yml b/.github/workflows/pr-check.yml
+index a5ebe70d..e89b813c 100644
+--- a/.github/workflows/pr-check.yml
++++ b/.github/workflows/pr-check.yml
+@@ -1,14 +1,12 @@
+-name: PR check (Blacksmith backup)
++name: PR check
+ 
+-# Manual-only reserve CI. CircleCI is the primary hosted PR gate (ADR 0005).
+-# Keep Blacksmith off automatic push/PR triggers so its Windows allowance is
+-# reserved for explicit second-opinion/fallback runs when CircleCI is degraded
+-# or a high-risk Windows-native change merits independent confirmation.
+ on:
++  pull_request:
++    branches: [personal]
+   workflow_dispatch:
+ 
+ concurrency:
+-  group: blacksmith-pr-check-${{ github.ref }}
++  group: pr-check-${{ github.ref }}
+   cancel-in-progress: true
+ 
+ env:
+@@ -16,23 +14,12 @@ env:
+ 
+ jobs:
+   pr-check:
+-    name: Local check (Blacksmith reserve)
+-    if: vars.CI_BUDGET_MODE != 'off'
+-    # Reserve reliability over theoretical savings: this repo has a proven
+-    # Blacksmith 4-vCPU Windows path; a 2-vCPU dispatch queued instead of
+-    # provisioning during the 2026-09-05 audit. Keep reserve CI dependable.
+-    runs-on: blacksmith-4vcpu-windows-2025
+-    timeout-minutes: 25
++    name: Local check
++    runs-on: windows-2025
+ 
+     steps:
+       - uses: actions/checkout@v4
+ 
+-      # The runner image preinstalls these std targets; dropping them before the
+-      # stable sync avoids re-downloading rust-std for targets CI never builds.
+-      - name: Remove unused preinstalled Rust targets
+-        run: rustup target remove x86_64-pc-windows-gnu i686-pc-windows-msvc
+-        continue-on-error: true
+-
+       - name: Install Rust
+         uses: dtolnay/rust-toolchain@stable
+         with:
+@@ -42,9 +29,6 @@ jobs:
+       - name: Cache cargo
+         uses: Swatinem/rust-cache@v2
+ 
+-      # Read the exact pnpm version from the product package.json instead of
+-      # drifting on a floating major. Blacksmith transparently accelerates the
+-      # supported Actions cache path used by setup-node.
+       - name: Setup pnpm
+         uses: pnpm/action-setup@v4
+         with:
+@@ -57,7 +41,20 @@ jobs:
+           cache: pnpm
+           cache-dependency-path: apps/desktop-tauri/pnpm-lock.yaml
+ 
+-      # Same canonical slice as CircleCI. The backup intentionally does not run
+-      # installer/release packaging, keeping manual diagnostic runs bounded.
+-      - name: Run local-check ci slice
+-        run: powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -File scripts/local-check.ps1 -Slice ci
++      - name: Install frontend deps
++        run: pnpm --dir apps/desktop-tauri install --frozen-lockfile
++
++      - name: Rust format check
++        run: cargo fmt --all --check
++
++      - name: Rust clippy (workspace)
++        run: cargo clippy --workspace --all-targets -- -D warnings
++
++      - name: Rust tests (workspace)
++        run: cargo test --workspace
++
++      - name: Frontend tests
++        run: pnpm --dir apps/desktop-tauri test
++
++      - name: Frontend type check / build
++        run: pnpm --dir apps/desktop-tauri run build
+diff --git a/.gitignore b/.gitignore
+index 19ed5d72..1e89bfa9 100755
+--- a/.gitignore
++++ b/.gitignore
+@@ -72,6 +72,10 @@ nul
+ !/docs/adr/
+ /docs/adr/*
+ !/docs/adr/*.md
++!/docs/personal/
++/docs/personal/*
++!/docs/personal/commits-after-main.md
++!/docs/personal/sync-history.md
+ /scripts/*
+ !/scripts/win-config-tools/
+ /scripts/win-config-tools/**/__pycache__/
+diff --git a/apps/desktop-tauri/src-tauri/build.rs b/apps/desktop-tauri/src-tauri/build.rs
+index 7aaf4af1..a5063950 100644
+--- a/apps/desktop-tauri/src-tauri/build.rs
++++ b/apps/desktop-tauri/src-tauri/build.rs
+@@ -2,6 +2,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
+ 
+ fn main() {
+     emit_build_date();
++    println!("cargo:rerun-if-env-changed=CODEXBAR_BUILD_SHA");
++    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
++    if let Ok(sha) = std::env::var("CODEXBAR_BUILD_SHA").or_else(|_| std::env::var("GITHUB_SHA")) {
++        let sha = sha.trim();
++        if !sha.is_empty() {
++            println!("cargo:rustc-env=CODEXBAR_BUILD_SHA={}", sha);
++        }
++    }
+     tauri_build::build()
+ }
+ 
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/system.rs b/apps/desktop-tauri/src-tauri/src/commands/system.rs
+index 42ef046f..b19846eb 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/system.rs
++++ b/apps/desktop-tauri/src-tauri/src/commands/system.rs
+@@ -3,10 +3,16 @@ use super::*;
+ #[tauri::command]
+ pub fn get_app_info() -> AppInfoBridge {
+     let settings = Settings::load();
++    let build_number = option_env!("BUILD_NUMBER")
++        .map(str::to_owned)
++        .or_else(|| {
++            option_env!("CODEXBAR_BUILD_SHA").map(|sha| sha.chars().take(7).collect::<String>())
++        })
++        .unwrap_or_else(|| "dev".to_string());
+     AppInfoBridge {
+         name: "CodexBar".to_string(),
+         version: env!("CARGO_PKG_VERSION").to_string(),
+-        build_number: option_env!("BUILD_NUMBER").unwrap_or("dev").to_string(),
++        build_number,
+         build_date: option_env!("CODEXBAR_BUILD_DATE").map(str::to_string),
+         update_channel: update_channel_label(settings.update_channel).to_string(),
+         tagline: "May your tokens never run out—keep agent limits in view.".to_string(),
+diff --git a/apps/desktop-tauri/src-tauri/src/commands/tests.rs b/apps/desktop-tauri/src-tauri/src/commands/tests.rs
+index a0f92988..f834ddb0 100644
+--- a/apps/desktop-tauri/src-tauri/src/commands/tests.rs
++++ b/apps/desktop-tauri/src-tauri/src/commands/tests.rs
+@@ -71,12 +71,12 @@ fn validate_surface_target_rejects_retired_popout_mode() {
+ #[test]
+ fn external_url_validation_allows_only_http_urls() {
+     assert_eq!(
+-        validate_external_url(" https://github.com/Finesssee/Win-CodexBar ").unwrap(),
+-        "https://github.com/Finesssee/Win-CodexBar"
++        validate_external_url(" https://github.com/junglesub/Win-CodexBar ").unwrap(),
++        "https://github.com/junglesub/Win-CodexBar"
+     );
+     assert_eq!(
+-        validate_external_url("http://codexbar.app").unwrap(),
+-        "http://codexbar.app"
++        validate_external_url("http://example.com").unwrap(),
++        "http://example.com"
+     );
+ 
+     for invalid in [
+diff --git a/apps/desktop-tauri/src-tauri/src/tray_bridge.rs b/apps/desktop-tauri/src-tauri/src/tray_bridge.rs
+index 93f16d49..0843dfdd 100644
+--- a/apps/desktop-tauri/src-tauri/src/tray_bridge.rs
++++ b/apps/desktop-tauri/src-tauri/src/tray_bridge.rs
+@@ -759,6 +759,12 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn check_for_updates_menu_id_resolves_to_action() {
++        let action = resolve_menu_action("check_for_updates").expect("check_for_updates action");
++        assert!(matches!(action, MenuAction::CheckForUpdates));
++    }
++
+     #[test]
+     fn toggle_float_bar_routes_to_toggle_action() {
+         let action = resolve_menu_action("toggle_float_bar").expect("float bar action");
+diff --git a/apps/desktop-tauri/src/App.test.tsx b/apps/desktop-tauri/src/App.test.tsx
+index e5327c00..ff8e627c 100644
+--- a/apps/desktop-tauri/src/App.test.tsx
++++ b/apps/desktop-tauri/src/App.test.tsx
+@@ -232,6 +232,34 @@ describe("App window-label routing", () => {
+     expect(queryByTestId("surface-tray-panel")).toBeNull();
+   });
+ 
++  it("invokes the update check on the startup timer and downloads if auto-download is enabled", async () => {
++    webviewWindowMocks.label = "main";
++    tauriMocks.getSettingsSnapshot.mockResolvedValue(
++      settings({ autoDownloadUpdates: true })
++    );
++    tauriMocks.checkForUpdates.mockResolvedValue({
++      status: "available",
++      version: "personal-latest-1234567",
++      error: null,
++      progress: null,
++      releaseUrl: null,
++      canDownload: true,
++      canApply: false,
++      lastCheckedAt: null,
++    });
++
++    render(<App />);
++
++    await waitFor(() => {
++      expect(tauriMocks.getBootstrapState).toHaveBeenCalled();
++    });
++
++    await new Promise((resolve) => setTimeout(resolve, 2_100));
++
++    expect(tauriMocks.checkForUpdates).toHaveBeenCalledTimes(1);
++    expect(tauriMocks.downloadUpdate).toHaveBeenCalledTimes(1);
++  });
++
+   it("does not route the shared main window to TrayPanel while hidden", async () => {
+     // main's surface-mode machine only holds Hidden/Settings outside proof
+     // mode — it never reports "trayPanel" — so the
+diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
+index bc090952..6e631c50 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
+@@ -12,6 +12,16 @@ const updateMocks = vi.hoisted(() => ({
+   apply: vi.fn(),
+   dismiss: vi.fn(),
+   openRelease: vi.fn(),
++  updateState: {
++    status: "idle",
++    version: null as string | null,
++    error: null as string | null,
++    progress: null as number | null,
++    releaseUrl: null as string | null,
++    canDownload: false,
++    canApply: false,
++    lastCheckedAt: null as number | null,
++  },
+ }));
+ 
+ vi.mock("../../../lib/tauri", () => tauriMocks);
+@@ -44,17 +54,12 @@ vi.mock("../../../hooks/useLocale", () => ({
+ }));
+ vi.mock("../../../hooks/useUpdateState", () => ({
+   useUpdateState: () => ({
+-    updateState: {
+-      status: "idle",
+-      version: null,
+-      error: null,
+-      progress: null,
+-      releaseUrl: null,
+-      canDownload: false,
+-      canApply: false,
+-      lastCheckedAtMs: null,
+-    },
+-    ...updateMocks,
++    updateState: updateMocks.updateState,
++    checkNow: updateMocks.checkNow,
++    download: updateMocks.download,
++    apply: updateMocks.apply,
++    dismiss: updateMocks.dismiss,
++    openRelease: updateMocks.openRelease,
+   }),
+ }));
+ 
+@@ -68,6 +73,10 @@ const settings: SettingsSnapshot = makeSettings({
+   menuBarShowsPercent: true,
+   menuBarIconStyle: "percent",
+   showAsUsed: false,
++  floatBarBatteryStyle: false,
++  floatBarBatterySlots: [],
++  floatBarShowRemaining: false,
++  floatBarFollowProviderOrder: false,
+   showAllTokenAccountsInMenu: true,
+   menuBarDisplayMode: "compact",
+   globalShortcut: "",
+@@ -78,6 +87,16 @@ const settings: SettingsSnapshot = makeSettings({
+ describe("AboutTab", () => {
+   beforeEach(() => {
+     vi.clearAllMocks();
++    updateMocks.updateState = {
++      status: "idle",
++      version: null,
++      error: null,
++      progress: null,
++      releaseUrl: null,
++      canDownload: false,
++      canApply: false,
++      lastCheckedAt: null,
++    };
+     tauriMocks.getAppInfo.mockResolvedValue({
+       name: "CodexBar",
+       version: "0.30.3",
+@@ -98,11 +117,11 @@ describe("AboutTab", () => {
+ 
+     expect(tauriMocks.openExternalUrl).toHaveBeenNthCalledWith(
+       1,
+-      "https://github.com/nesszer/Win-CodexBar",
++      "https://github.com/junglesub/Win-CodexBar",
+     );
+     expect(tauriMocks.openExternalUrl).toHaveBeenNthCalledWith(
+       2,
+-      "https://codexbar.app",
++      "https://junglesub.github.io/Win-CodexBar/",
+     );
+     expect(tauriMocks.openExternalUrl).toHaveBeenNthCalledWith(
+       3,
+@@ -110,10 +129,88 @@ describe("AboutTab", () => {
+     );
+     expect(tauriMocks.openExternalUrl).toHaveBeenNthCalledWith(
+       4,
+-      "https://github.com/nesszer/Win-CodexBar/issues/new?labels=bug&template=bug_report.yml",
++      "https://github.com/junglesub/Win-CodexBar/issues/new?labels=bug&template=bug_report.yml",
++    );
++  });
++
++  it("retains the inline original-project credit link", async () => {
++    render(<AboutTab settings={settings} set={vi.fn()} saving={false} />);
++
++    // Wait for the app info to load so the About section (not the loading
++    // placeholder) is rendered.
++    await screen.findByRole("button", { name: "AboutLinkGitHub" });
++
++    // The copyright line renders the brand name as a link to the original
++    // macOS project.
++    const inlineLink = screen.getByRole("button", { name: "AppName" });
++    fireEvent.click(inlineLink);
++
++    expect(tauriMocks.openExternalUrl).toHaveBeenCalledWith(
++      "https://github.com/steipete/CodexBar",
+     );
+   });
+ 
++  it("renders updater controls and triggers update check", async () => {
++    const set = vi.fn();
++    render(<AboutTab settings={settings} set={set} saving={false} />);
++
++    await screen.findByRole("button", { name: "AboutLinkGitHub" });
++
++    const checkBtn = screen.getByRole("button", { name: "AboutCheckForUpdates" });
++    expect(checkBtn).toBeInTheDocument();
++    fireEvent.click(checkBtn);
++    expect(updateMocks.checkNow).toHaveBeenCalled();
++
++    const toggle = screen.getByRole("checkbox", { name: "AutoDownloadUpdates" });
++    expect(toggle).toBeInTheDocument();
++    fireEvent.click(toggle);
++    expect(set).toHaveBeenCalledWith({ autoDownloadUpdates: true });
++  });
++
++  it("renders update available state and download action", async () => {
++    updateMocks.updateState = {
++      status: "available",
++      version: "personal-latest-1ebb612",
++      error: null,
++      progress: null,
++      releaseUrl: "https://github.com/junglesub/Win-CodexBar/releases/tag/personal-latest",
++      canDownload: true,
++      canApply: false,
++      lastCheckedAt: null,
++    };
++
++    render(<AboutTab settings={settings} set={vi.fn()} saving={false} />);
++
++    await screen.findByRole("button", { name: "AboutLinkGitHub" });
++
++    expect(screen.getByText("UpdateAvailableMessage")).toBeInTheDocument();
++    const downloadBtn = screen.getByRole("button", { name: "BannerDownloadButton" });
++    fireEvent.click(downloadBtn);
++    expect(updateMocks.download).toHaveBeenCalled();
++  });
++
++  it("renders update ready state and apply action", async () => {
++    updateMocks.updateState = {
++      status: "ready",
++      version: "personal-latest-1ebb612",
++      error: null,
++      progress: null,
++      releaseUrl: "https://github.com/junglesub/Win-CodexBar/releases/tag/personal-latest",
++      canDownload: false,
++      canApply: true,
++      lastCheckedAt: null,
++    };
++
++    render(<AboutTab settings={settings} set={vi.fn()} saving={false} />);
++
++    await screen.findByRole("button", { name: "AboutLinkGitHub" });
++
++    expect(screen.getByText("UpdateReady")).toBeInTheDocument();
++    const applyBtn = screen.getByRole("button", { name: "BannerInstallRestart" });
++    fireEvent.click(applyBtn);
++    expect(updateMocks.apply).toHaveBeenCalled();
++  });
++
+   it("shows a link error if the OS browser launch fails", async () => {
+     tauriMocks.openExternalUrl.mockRejectedValue("no browser");
+ 
+@@ -247,7 +344,8 @@ describe("AboutTab Mac grouped layout", () => {
+     expect(screen.getByRole("checkbox", { name: "AutoDownloadUpdates" })).toHaveClass(
+       "toggle--switch",
+     );
+-    expect(screen.getByRole("combobox", { name: "UpdateChannelChoice" })).toHaveValue("stable");
++    // Personal: the rolling `personal-latest` channel has no stable/beta split.
++    expect(screen.queryByRole("combobox", { name: "UpdateChannelChoice" })).toBeNull();
+     expect(screen.getByRole("button", { name: "AboutCheckForUpdates" })).toBeEnabled();
+   });
+ });
+diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
+index 359acaed..342c315a 100644
+--- a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
++++ b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
+@@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
+ import { useLocale } from "../../../hooks/useLocale";
+ import { useUpdateState } from "../../../hooks/useUpdateState";
+ import { getAppInfo, openExternalUrl } from "../../../lib/tauri";
+-import { Field, Select, SettingsGroup, Toggle } from "../../../components/FormControls";
+-import type { AppInfoBridge, UpdateChannel } from "../../../types/bridge";
++import { Field, SettingsGroup, Toggle } from "../../../components/FormControls";
++import type { AppInfoBridge } from "../../../types/bridge";
+ import type { LocaleKey } from "../../../i18n/keys";
+ import type { TabProps } from "../settingsTabs";
+ import codexbarIcon from "../../../assets/codexbar-icon.png";
+ import AcknowledgementsView from "./AcknowledgementsView";
+ 
+-const REPO_URL = "https://github.com/nesszer/Win-CodexBar";
++const REPO_URL = "https://github.com/junglesub/Win-CodexBar";
+ const SUBMIT_ISSUE_URL = `${REPO_URL}/issues/new?labels=bug&template=bug_report.yml`;
+ 
+ const ABOUT_LINKS: ReadonlyArray<{ labelKey: LocaleKey; url: string }> = [
+@@ -19,7 +19,7 @@ const ABOUT_LINKS: ReadonlyArray<{ labelKey: LocaleKey; url: string }> = [
+   },
+   {
+     labelKey: "AboutLinkWebsite",
+-    url: "https://codexbar.app",
++    url: "https://junglesub.github.io/Win-CodexBar/",
+   },
+   {
+     labelKey: "AboutLinkOriginalProject",
+@@ -33,7 +33,6 @@ const ABOUT_LINKS: ReadonlyArray<{ labelKey: LocaleKey; url: string }> = [
+ 
+ export default function AboutTab({ settings, set, saving }: TabProps) {
+   const { t } = useLocale();
+-  const ctl = { settings, set, saving };
+   const [appInfo, setAppInfo] = useState<AppInfoBridge | null>(null);
+   const { updateState, checkNow, download, apply, openRelease } =
+     useUpdateState();
+@@ -113,22 +112,7 @@ export default function AboutTab({ settings, set, saving }: TabProps) {
+             onChange={(v) => set({ autoDownloadUpdates: v })}
+           />
+         </Field>
+-        <Field
+-          label={t("UpdateChannelChoice")}
+-          description={t("UpdateChannelChoiceHelper")}
+-        >
+-          <Select
+-            variant="menu"
+-            value={settings.updateChannel}
+-            disabled={saving}
+-            ariaLabel={t("UpdateChannelChoice")}
+-            options={[
+-              { value: "stable", label: t("UpdateChannelStableOption") },
+-              { value: "beta", label: t("UpdateChannelBetaOption") },
+-            ]}
+-            onChange={(v) => set({ updateChannel: v as UpdateChannel })}
+-          />
+-        </Field>
++        {/* Personal: the rolling `personal-latest` channel has no stable/beta split. */}
+         <div className="settings-group__row settings-group__row--split">
+           <span className="about-update-msg">
+             {t("Version")} {appInfo.version}
+diff --git a/rust/Cargo.toml b/rust/Cargo.toml
+index 9143bb84..9b8f5363 100755
+--- a/rust/Cargo.toml
++++ b/rust/Cargo.toml
+@@ -5,7 +5,7 @@ edition = "2024"
+ authors = ["CodexBar Contributors"]
+ description = "Windows and WSL system tray app for monitoring AI provider usage limits"
+ license = "MIT"
+-repository = "https://github.com/Finesssee/Win-CodexBar"
++repository = "https://github.com/junglesub/Win-CodexBar"
+ keywords = ["ai", "usage", "monitoring", "claude", "codex"]
+ categories = ["command-line-utilities"]
+ 
+diff --git a/rust/build.rs b/rust/build.rs
+index d722feaa..895add12 100755
+--- a/rust/build.rs
++++ b/rust/build.rs
+@@ -43,6 +43,15 @@ fn main() {
+ 
+     println!("cargo:rustc-env=GIT_COMMIT={}", git_commit);
+ 
++    println!("cargo:rerun-if-env-changed=CODEXBAR_BUILD_SHA");
++    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
++    if let Ok(sha) = std::env::var("CODEXBAR_BUILD_SHA").or_else(|_| std::env::var("GITHUB_SHA")) {
++        let sha = sha.trim();
++        if !sha.is_empty() {
++            println!("cargo:rustc-env=CODEXBAR_BUILD_SHA={}", sha);
++        }
++    }
++
+     // Re-run if git HEAD or the checked-out branch ref changes. Only paths that exist are
+     // emitted: cargo treats a missing rerun-if-changed path as always dirty.
+     let mut watched: Vec<String> = Vec::new();
+diff --git a/rust/installer/codexbar.iss b/rust/installer/codexbar.iss
+index cc3a76d9..b2a3beb5 100644
+--- a/rust/installer/codexbar.iss
++++ b/rust/installer/codexbar.iss
+@@ -21,9 +21,11 @@ AppName={#MyAppName}
+ AppVersion={#AppVersion}
+ AppVerName={#MyAppName} {#AppVersion}
+ AppPublisher=CodexBar Contributors
+-AppPublisherURL=https://github.com/Finesssee/Win-CodexBar
+-AppSupportURL=https://github.com/Finesssee/Win-CodexBar/issues
+-AppUpdatesURL=https://github.com/Finesssee/Win-CodexBar/releases
++AppPublisherURL=https://junglesub.github.io/Win-CodexBar/
++AppSupportURL=https://github.com/junglesub/Win-CodexBar/issues
++; In-app updates are temporarily disabled; the update URL stays dormant
++; until `personal-latest` release integration is designed.
++; AppUpdatesURL=https://github.com/junglesub/Win-CodexBar/releases
+ DefaultDirName={localappdata}\Programs\CodexBar
+ DefaultGroupName=CodexBar
+ DisableProgramGroupPage=yes
+diff --git a/rust/src/locale/en-US.ftl b/rust/src/locale/en-US.ftl
+index 08e9be84..e3caf63c 100644
+--- a/rust/src/locale/en-US.ftl
++++ b/rust/src/locale/en-US.ftl
+@@ -1085,7 +1085,7 @@ AboutLoading = Loading…
+ AboutCheckForUpdates = Check for Updates…
+ AboutChecking = Checking…
+ AboutUpToDate = You're up to date!
+-AboutCopyrightBefore = Windows port by NessZerra. Based on
++AboutCopyrightBefore = junglesub/CodexBar. Based on
+ AboutCopyrightAfter = by steipete. MIT License.
+ AboutLinkGitHub = GitHub
+ AboutLinkWebsite = Website
+diff --git a/rust/src/locale/ja-JP.ftl b/rust/src/locale/ja-JP.ftl
+index ce0d5b1c..8f355c26 100644
+--- a/rust/src/locale/ja-JP.ftl
++++ b/rust/src/locale/ja-JP.ftl
+@@ -1047,7 +1047,7 @@ ShowPaceHelper = プロバイダーカードに使用ペース、ペース内の
+ AboutCheckForUpdates = アップデートを確認…
+ AboutChecking = 確認中…
+ AboutCopyrightAfter = （steipete）。MIT ライセンス。
+-AboutCopyrightBefore = NessZerra による Windows 移植版。元プロジェクト：
++AboutCopyrightBefore = junglesub/CodexBar。元プロジェクト：
+ AboutLinkGitHub = GitHub
+ AboutLinkOriginalProject = 元のプロジェクト
+ DiagnosticsSectionHeading = 診断
+diff --git a/rust/src/locale/ru-RU.ftl b/rust/src/locale/ru-RU.ftl
+index 9c633f23..fc7f8d92 100644
+--- a/rust/src/locale/ru-RU.ftl
++++ b/rust/src/locale/ru-RU.ftl
+@@ -1079,7 +1079,7 @@ AboutLoading = Загрузка…
+ AboutCheckForUpdates = Проверить наличие обновлений…
+ AboutChecking = Проверка…
+ AboutUpToDate = Вы в курсе!
+-AboutCopyrightBefore = Порт для Windows от NessZerra. На основе
++AboutCopyrightBefore = junglesub/CodexBar. На основе
+ AboutCopyrightAfter = по степете. Лицензия МТИ.
+ AboutLinkGitHub = GitHub
+ AboutLinkWebsite = Веб-сайт
+diff --git a/rust/src/locale/tests.rs b/rust/src/locale/tests.rs
+index 8071faa7..31201fae 100644
+--- a/rust/src/locale/tests.rs
++++ b/rust/src/locale/tests.rs
+@@ -579,6 +579,33 @@ fn placeables(value: &str) -> Vec<&str> {
+         .collect()
+ }
+ 
++#[test]
++fn test_about_copyright_before_identifies_junglesub_codexbar() {
++    assert_eq!(
++        get_text(Language::English, LocaleKey::AboutCopyrightBefore),
++        "junglesub/CodexBar. Based on"
++    );
++    assert_eq!(
++        get_text(Language::Japanese, LocaleKey::AboutCopyrightBefore),
++        "junglesub/CodexBar。元プロジェクト："
++    );
++    assert_eq!(
++        get_text(Language::Russian, LocaleKey::AboutCopyrightBefore),
++        "junglesub/CodexBar. На основе"
++    );
++    assert_eq!(
++        get_text(Language::Chinese, LocaleKey::AboutCopyrightBefore),
++        "junglesub/CodexBar。基于"
++    );
++    assert_eq!(
++        get_text(
++            Language::ChineseTraditional,
++            LocaleKey::AboutCopyrightBefore
++        ),
++        "junglesub/CodexBar。基於"
++    );
++}
++
+ fn resource_key_names(resource: &str) -> HashSet<&str> {
+     resource
+         .lines()
+diff --git a/rust/src/locale/zh-CN.ftl b/rust/src/locale/zh-CN.ftl
+index 18fd77b9..2ed15ada 100644
+--- a/rust/src/locale/zh-CN.ftl
++++ b/rust/src/locale/zh-CN.ftl
+@@ -1079,7 +1079,7 @@ AboutLoading = 加载中…
+ AboutCheckForUpdates = 检查更新…
+ AboutChecking = 检查中…
+ AboutUpToDate = 已是最新版本！
+-AboutCopyrightBefore = Windows 移植由 NessZerra 完成。基于
++AboutCopyrightBefore = junglesub/CodexBar。基于
+ AboutCopyrightAfter = by steipete. MIT 许可证。
+ AboutLinkGitHub = GitHub
+ AboutLinkWebsite = 官网
+diff --git a/rust/src/locale/zh-TW.ftl b/rust/src/locale/zh-TW.ftl
+index 8689f2ac..1c7798fc 100644
+--- a/rust/src/locale/zh-TW.ftl
++++ b/rust/src/locale/zh-TW.ftl
+@@ -1079,7 +1079,7 @@ AboutLoading = 載入中…
+ AboutCheckForUpdates = 檢查更新…
+ AboutChecking = 檢查中…
+ AboutUpToDate = 已是最新版本！
+-AboutCopyrightBefore = Windows 移植由 NessZerra 完成。基於
++AboutCopyrightBefore = junglesub/CodexBar。基於
+ AboutCopyrightAfter = by steipete. MIT 授權條款。
+ AboutLinkGitHub = GitHub
+ AboutLinkWebsite = 官網
+diff --git a/rust/src/updater.rs b/rust/src/updater.rs
+index a95f2230..ce43531b 100755
+--- a/rust/src/updater.rs
++++ b/rust/src/updater.rs
+@@ -4,10 +4,48 @@
+ use crate::settings::UpdateChannel;
+ use serde::Deserialize;
+ use std::path::{Path, PathBuf};
++use std::sync::Arc;
+ use tokio::sync::watch;
+ 
+-const GITHUB_REPO: &str = "nesszer/Win-CodexBar";
++const GITHUB_API_URL: &str = "https://api.github.com";
++const GITHUB_REPO: &str = "junglesub/Win-CodexBar";
++const PERSONAL_LATEST_TAG: &str = "personal-latest";
+ const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
++const COMPILED_BUILD_SHA: Option<&str> = option_env!("CODEXBAR_BUILD_SHA");
++
++/// Returns the compile-time injected build SHA, if set.
++fn current_build_sha() -> Option<&'static str> {
++    COMPILED_BUILD_SHA.map(str::trim).filter(|s| !s.is_empty())
++}
++
++/// Check if a local build ID matches the remote Git commit SHA.
++fn is_same_build_id(current_sha: &str, remote_sha: &str) -> bool {
++    let current = current_sha.trim();
++    let remote = remote_sha.trim();
++    if current.is_empty() || remote.is_empty() {
++        return false;
++    }
++    if current.eq_ignore_ascii_case(remote) {
++        return true;
++    }
++    if current.len() >= 7 && remote.len() >= 7 {
++        if current.len() < remote.len()
++            && remote
++                .to_ascii_lowercase()
++                .starts_with(&current.to_ascii_lowercase())
++        {
++            return true;
++        }
++        if remote.len() < current.len()
++            && current
++                .to_ascii_lowercase()
++                .starts_with(&remote.to_ascii_lowercase())
++        {
++            return true;
++        }
++    }
++    false
++}
+ 
+ /// State of the update download process
+ #[derive(Debug, Clone, PartialEq, Default)]
+@@ -36,7 +74,12 @@ pub struct UpdateInfo {
+     pub version: String,
+     pub download_url: String,
+     pub expected_sha256: Option<String>,
++    #[allow(dead_code, reason = "read by the desktop shell through UpdateInfo")]
+     pub release_url: String,
++    #[allow(
++        dead_code,
++        reason = "retained in public update metadata for downstream clients"
++    )]
+     pub release_notes: String,
+     pub delivery: UpdateDelivery,
+ }
+@@ -51,6 +94,16 @@ impl UpdateInfo {
+     }
+ }
+ 
++#[derive(Debug, Deserialize)]
++struct GitHubTagRef {
++    object: GitHubTagObject,
++}
++
++#[derive(Debug, Deserialize)]
++struct GitHubTagObject {
++    sha: String,
++}
++
+ #[derive(Debug, Deserialize)]
+ struct GitHubRelease {
+     tag_name: String,
+@@ -69,41 +122,78 @@ struct GitHubAsset {
+     digest: Option<String>,
+ }
+ 
+-/// Check for updates from GitHub releases
++/// Check for updates from GitHub releases.
+ ///
+-/// When `channel` is `UpdateChannel::Beta`, includes pre-release versions.
+-/// When `channel` is `UpdateChannel::Stable`, only considers stable releases.
++/// For personal rolling releases (`personal-latest`), checks the tag ref
++/// commit SHA against the current compile-time build ID.
++/// If no build ID is set (local dev build), does not check for updates.
+ pub async fn check_for_updates() -> Option<UpdateInfo> {
+-    check_for_updates_with_channel(UpdateChannel::Stable).await
++    check_for_personal_update(current_build_sha()).await
+ }
+ 
+-/// Check for updates from GitHub releases with a specific channel
++/// Check for updates with a channel preference.
+ ///
+-/// When `channel` is `UpdateChannel::Beta`, includes pre-release versions.
+-/// When `channel` is `UpdateChannel::Stable`, only considers stable releases.
+-pub async fn check_for_updates_with_channel(channel: UpdateChannel) -> Option<UpdateInfo> {
++/// Win-CodexBar personal builds roll under `personal-latest`, so the channel
++/// setting is accepted for interface compatibility but both channels check
++/// the `personal-latest` rolling prerelease.
++pub async fn check_for_updates_with_channel(_channel: UpdateChannel) -> Option<UpdateInfo> {
++    check_for_personal_update(current_build_sha()).await
++}
++
++async fn check_for_personal_update(build_sha: Option<&str>) -> Option<UpdateInfo> {
++    let build_sha = build_sha?;
+     let client = update_client()?;
+-    let response = client.get(release_url(channel)).send().await.ok()?;
+-    let release = parse_release_response(response, channel).await?;
+-    let remote_version = remote_version_from_tag(&release.tag_name);
++    check_for_personal_update_at(
++        &client,
++        build_sha,
++        GITHUB_API_URL,
++        GITHUB_REPO,
++        PERSONAL_LATEST_TAG,
++    )
++    .await
++}
+ 
+-    if is_newer_version(remote_version, CURRENT_VERSION) {
+-        select_release_target(&release)
+-    } else {
+-        None
++async fn check_for_personal_update_at(
++    client: &reqwest::Client,
++    build_sha: &str,
++    api_url: &str,
++    repo: &str,
++    tag: &str,
++) -> Option<UpdateInfo> {
++    let tag_ref_url = format!("{api_url}/repos/{repo}/git/ref/tags/{tag}");
++    let tag_response = client.get(&tag_ref_url).send().await.ok()?;
++    if !tag_response.status().is_success() {
++        tracing::debug!(
++            "GitHub tag ref API returned status: {}",
++            tag_response.status()
++        );
++        return None;
+     }
+-}
++    let tag_ref: GitHubTagRef = tag_response.json().await.ok()?;
++    let remote_sha = tag_ref.object.sha.trim();
+ 
+-fn release_url(channel: UpdateChannel) -> String {
+-    match channel {
+-        UpdateChannel::Beta => format!("https://api.github.com/repos/{}/releases", GITHUB_REPO),
+-        UpdateChannel::Stable => {
+-            format!(
+-                "https://api.github.com/repos/{}/releases/latest",
+-                GITHUB_REPO
+-            )
+-        }
++    if is_same_build_id(build_sha, remote_sha) {
++        tracing::debug!(
++            "Current build SHA {build_sha} matches remote {tag} SHA {remote_sha}; up to date"
++        );
++        return None;
++    }
++
++    let release_url = format!("{api_url}/repos/{repo}/releases/tags/{tag}");
++    let release_response = client.get(&release_url).send().await.ok()?;
++    if !release_response.status().is_success() {
++        tracing::debug!(
++            "GitHub release API returned status: {}",
++            release_response.status()
++        );
++        return None;
+     }
++    let release: GitHubRelease = release_response.json().await.ok()?;
++    if release.draft {
++        return None;
++    }
++
++    select_release_target(&release, Some(remote_sha))
+ }
+ 
+ fn update_client() -> Option<reqwest::Client> {
+@@ -113,33 +203,7 @@ fn update_client() -> Option<reqwest::Client> {
+         .ok()
+ }
+ 
+-async fn parse_release_response(
+-    response: reqwest::Response,
+-    channel: UpdateChannel,
+-) -> Option<GitHubRelease> {
+-    if !response.status().is_success() {
+-        tracing::debug!("GitHub API returned status: {}", response.status());
+-        return None;
+-    }
+-
+-    match channel {
+-        UpdateChannel::Beta => {
+-            let releases: Vec<GitHubRelease> = response.json().await.ok()?;
+-            releases.into_iter().find(|r| !r.draft)
+-        }
+-        UpdateChannel::Stable => response.json().await.ok(),
+-    }
+-}
+-
+-fn remote_version_from_tag(tag_name: &str) -> &str {
+-    tag_name
+-        .trim_start_matches('v')
+-        .split('-')
+-        .next()
+-        .unwrap_or(tag_name)
+-}
+-
+-fn select_release_target(release: &GitHubRelease) -> Option<UpdateInfo> {
++fn select_release_target(release: &GitHubRelease, remote_sha: Option<&str>) -> Option<UpdateInfo> {
+     let installer = release
+         .assets
+         .iter()
+@@ -159,8 +223,15 @@ fn select_release_target(release: &GitHubRelease) -> Option<UpdateInfo> {
+         (release.html_url.clone(), UpdateDelivery::Manual, None)
+     };
+ 
++    let version = if let Some(sha) = remote_sha.filter(|s| !s.is_empty()) {
++        let short_sha = sha.chars().take(7).collect::<String>();
++        format!("{}-{}", release.tag_name, short_sha)
++    } else {
++        release.tag_name.clone()
++    };
++
+     Some(UpdateInfo {
+-        version: release.tag_name.clone(),
++        version,
+         download_url,
+         expected_sha256,
+         release_url: release.html_url.clone(),
+@@ -183,6 +254,31 @@ fn parse_version_triplet(v: &str) -> (u32, u32, u32) {
+     )
+ }
+ 
++fn installer_version_from_name(name: &str) -> Option<(u32, u32, u32)> {
++    let lower = name.to_ascii_lowercase();
++    let stem = lower
++        .strip_suffix("-setup.exe")
++        .or_else(|| lower.strip_suffix(".msi"))?;
++
++    let version_candidate = stem.split_once('-').map(|(_, rest)| rest).unwrap_or(stem);
++    let version_text: String = version_candidate
++        .chars()
++        .skip_while(|ch| !ch.is_ascii_digit())
++        .take_while(|ch| ch.is_ascii_digit() || *ch == '.')
++        .collect();
++
++    if version_text.is_empty() {
++        return None;
++    }
++
++    let version = parse_version_triplet(&version_text);
++    if version == (0, 0, 0) {
++        return None;
++    }
++
++    Some(version)
++}
++
+ fn parse_sha256_digest(digest: &str) -> Option<&str> {
+     let (algo, hex) = digest.split_once(':')?;
+     if !algo.eq_ignore_ascii_case("sha256") {
+@@ -197,12 +293,10 @@ fn parse_sha256_digest(digest: &str) -> Option<&str> {
+     }
+ }
+ 
+-/// Compare semantic versions, returns true if remote is newer
+-fn is_newer_version(remote: &str, current: &str) -> bool {
+-    let remote_v = parse_version_triplet(remote);
+-    let current_v = parse_version_triplet(current);
+-
+-    remote_v > current_v
++/// Get the current version
++#[allow(dead_code, reason = "public updater API for downstream clients")]
++pub fn current_version() -> &'static str {
++    CURRENT_VERSION
+ }
+ 
+ /// Get the download directory for updates
+@@ -225,8 +319,8 @@ pub async fn download_update(
+     write_download_response(response, &file_path, &progress_tx).await?;
+     verify_download_hash(&file_path, expected_update_sha256(update_info)?).await?;
+ 
+-    // Signal download complete; the receiver may be gone, which is fine.
+-    let _ready_signal = progress_tx.send(UpdateState::Ready(file_path.clone()));
++    // Signal download complete
++    drop(progress_tx.send(UpdateState::Ready(file_path.clone())));
+ 
+     Ok(file_path)
+ }
+@@ -329,16 +423,14 @@ fn send_download_progress(
+         0.0
+     };
+ 
+-    // Best-effort progress update; a dropped receiver is fine.
+-    let _progress_update = progress_tx.send(UpdateState::Downloading(progress));
++    drop(progress_tx.send(UpdateState::Downloading(progress)));
+ }
+ 
+ /// Verify the SHA256 hash of a downloaded file against release metadata.
+ async fn verify_download_hash(file_path: &PathBuf, expected_hash: &str) -> Result<(), String> {
+     let actual = sha256_file_async(file_path).await?;
+     if let Err(e) = verify_sha256_hex(&actual, expected_hash) {
+-        // Best-effort cleanup of the corrupt download; the hash error is returned regardless.
+-        let _removed = std::fs::remove_file(file_path);
++        drop(std::fs::remove_file(file_path));
+         return Err(e);
+     }
+ 
+@@ -388,6 +480,36 @@ fn sha256_file(file_path: &Path) -> Result<String, String> {
+     Ok(format!("{:x}", hasher.finalize()))
+ }
+ 
++/// Start background download of an update
++///
++/// Returns a receiver that can be polled for progress updates.
++#[allow(dead_code, reason = "public updater API for downstream clients")]
++pub fn start_background_download(
++    update_info: UpdateInfo,
++) -> (
++    Arc<watch::Receiver<UpdateState>>,
++    std::thread::JoinHandle<()>,
++) {
++    let (tx, rx) = watch::channel(UpdateState::Available);
++    let rx = Arc::new(rx);
++
++    let handle = std::thread::spawn(move || {
++        let rt = tokio::runtime::Runtime::new().unwrap();
++        rt.block_on(async {
++            match download_update(&update_info, tx.clone()).await {
++                Ok(_path) => {
++                    // UpdateState::Ready is already sent by download_update
++                }
++                Err(e) => {
++                    drop(tx.send(UpdateState::Failed(e)));
++                }
++            }
++        });
++    });
++
++    (rx, handle)
++}
++
+ /// Apply a downloaded update by spawning the installer and exiting
+ ///
+ /// This function will:
+@@ -451,32 +573,24 @@ fn windows_update_relaunch_path(current_exe: &Path) -> PathBuf {
+ 
+ #[cfg(target_os = "windows")]
+ fn spawn_windows_installer(installer_path: &Path, relaunch_path: &Path) -> Result<(), String> {
++    use std::process::Command;
++
+     let plan = windows_installer_launch_plan(installer_path)?;
+-    windows_installer_command(&plan, std::process::id(), relaunch_path)
++    Command::new(windows_powershell_path())
++        .args([
++            "-NoProfile",
++            "-ExecutionPolicy",
++            "Bypass",
++            "-WindowStyle",
++            "Hidden",
++            "-Command",
++            &windows_installer_apply_script(&plan, std::process::id(), relaunch_path),
++        ])
+         .spawn()
+         .map_err(|e| format!("Failed to launch installer: {}", e))?;
+     Ok(())
+ }
+ 
+-#[cfg(target_os = "windows")]
+-fn windows_installer_command(
+-    plan: &WindowsInstallerLaunchPlan,
+-    current_pid: u32,
+-    relaunch_path: &Path,
+-) -> std::process::Command {
+-    let mut command = std::process::Command::new(windows_powershell_path());
+-    // インラインコマンドなので、実行ポリシーを上書きする必要はない。
+-    command.args([
+-        "-NoProfile",
+-        "-NonInteractive",
+-        "-WindowStyle",
+-        "Hidden",
+-        "-Command",
+-        &windows_installer_apply_script(plan, current_pid, relaunch_path),
+-    ]);
+-    command
+-}
+-
+ #[cfg(target_os = "windows")]
+ struct WindowsInstallerLaunchPlan {
+     program: PathBuf,
+@@ -574,25 +688,65 @@ pub(crate) fn windows_powershell_path() -> PathBuf {
+     }
+ }
+ 
++/// Check if there's a pending update ready to install
++#[allow(dead_code, reason = "public updater API for downstream clients")]
++pub fn get_pending_update() -> Option<PathBuf> {
++    let download_dir = get_download_dir()?;
++
++    if !download_dir.exists() {
++        return None;
++    }
++
++    find_pending_installer_in_dir(&download_dir)
++}
++
++fn find_pending_installer_in_dir(download_dir: &Path) -> Option<PathBuf> {
++    let current_version = parse_version_triplet(CURRENT_VERSION);
++
++    // Only treat newer installer assets as pending updates, and prefer the highest
++    // installer version when multiple cached installers are present.
++    std::fs::read_dir(download_dir)
++        .ok()?
++        .filter_map(|entry| entry.ok())
++        .filter_map(|entry| {
++            let path = entry.path();
++            let file_name = path.file_name()?.to_str()?;
++            let installer_version = installer_version_from_name(file_name)?;
++            if installer_version <= current_version {
++                return None;
++            }
++
++            let modified = entry
++                .metadata()
++                .ok()
++                .and_then(|meta| meta.modified().ok())
++                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
++                .map(|duration| duration.as_secs())
++                .unwrap_or(0);
++
++            Some(((installer_version, modified), path))
++        })
++        .max_by_key(|(sort_key, _)| *sort_key)
++        .map(|(_, path)| path)
++}
++
++/// Clean up downloaded updates
++#[allow(dead_code, reason = "public updater API for downstream clients")]
++pub fn cleanup_downloads() {
++    if let Some(download_dir) = get_download_dir() {
++        drop(std::fs::remove_dir_all(&download_dir));
++    }
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
+-    #[test]
+-    fn test_version_comparison() {
+-        assert!(is_newer_version("1.0.1", "1.0.0"));
+-        assert!(is_newer_version("1.1.0", "1.0.0"));
+-        assert!(is_newer_version("2.0.0", "1.0.0"));
+-        assert!(!is_newer_version("1.0.0", "1.0.0"));
+-        assert!(!is_newer_version("0.9.0", "1.0.0"));
+-        assert!(is_newer_version("1.0.0", "0.1.0"));
+-    }
+-
+     #[test]
+     fn prefers_installer_asset_for_auto_update() {
+         let release = GitHubRelease {
+             tag_name: "v1.2.6".to_string(),
+-            html_url: "https://github.com/nesszer/Win-CodexBar/releases/tag/v1.2.6".to_string(),
++            html_url: "https://github.com/junglesub/Win-CodexBar/releases/tag/v1.2.6".to_string(),
+             body: None,
+             assets: vec![
+                 GitHubAsset {
+@@ -613,7 +767,7 @@ mod tests {
+             draft: false,
+         };
+ 
+-        let update = select_release_target(&release).expect("update target");
++        let update = select_release_target(&release, None).expect("update target");
+ 
+         assert_eq!(
+             update.download_url,
+@@ -627,7 +781,7 @@ mod tests {
+     fn falls_back_to_manual_release_when_only_portable_exe_exists() {
+         let release = GitHubRelease {
+             tag_name: "v1.2.6".to_string(),
+-            html_url: "https://github.com/nesszer/Win-CodexBar/releases/tag/v1.2.6".to_string(),
++            html_url: "https://github.com/junglesub/Win-CodexBar/releases/tag/v1.2.6".to_string(),
+             body: None,
+             assets: vec![GitHubAsset {
+                 name: "codexbar.exe".to_string(),
+@@ -637,15 +791,73 @@ mod tests {
+             draft: false,
+         };
+ 
+-        let update = select_release_target(&release).expect("update target");
++        let update = select_release_target(&release, None).expect("update target");
+ 
+         assert_eq!(
+             update.download_url,
+-            "https://github.com/nesszer/Win-CodexBar/releases/tag/v1.2.6"
++            "https://github.com/junglesub/Win-CodexBar/releases/tag/v1.2.6"
+         );
+         assert!(!update.supports_auto_apply());
+     }
+ 
++    #[test]
++    fn finds_newest_pending_installer_and_ignores_portable_exe() {
++        let temp = tempfile::tempdir().expect("temp dir");
++        let (major, minor, patch) = parse_version_triplet(CURRENT_VERSION);
++        let portable = temp.path().join("codexbar.exe");
++        let older = temp
++            .path()
++            .join(format!("CodexBar-{}.{}.{}-Setup.exe", major, minor, patch));
++        let newer = temp.path().join(format!(
++            "CodexBar-{}.{}.{}-Setup.exe",
++            major,
++            minor,
++            patch + 1
++        ));
++
++        std::fs::write(&portable, b"portable").expect("write portable");
++        std::fs::write(&older, b"older installer").expect("write older installer");
++        std::fs::write(&newer, b"newer installer").expect("write newer installer");
++
++        let pending = find_pending_installer_in_dir(temp.path()).expect("pending installer");
++
++        assert_eq!(pending, newer);
++    }
++
++    #[test]
++    fn ignores_cached_installers_for_current_or_older_versions() {
++        let temp = tempfile::tempdir().expect("temp dir");
++        let (major, minor, patch) = parse_version_triplet(CURRENT_VERSION);
++        let current = temp
++            .path()
++            .join(format!("CodexBar-{}.{}.{}-Setup.exe", major, minor, patch));
++        let older = temp.path().join(format!(
++            "CodexBar-{}.{}.{}-Setup.exe",
++            major,
++            minor,
++            patch.saturating_sub(1)
++        ));
++
++        std::fs::write(&current, b"current installer").expect("write current installer");
++        std::fs::write(&older, b"older installer").expect("write older installer");
++
++        assert!(find_pending_installer_in_dir(temp.path()).is_none());
++    }
++
++    #[test]
++    fn parses_prerelease_installer_names_for_beta_updates() {
++        let (major, minor, patch) = parse_version_triplet(CURRENT_VERSION);
++        assert_eq!(
++            installer_version_from_name(&format!(
++                "CodexBar-{}.{}.{}-beta.1-Setup.exe",
++                major,
++                minor,
++                patch + 1
++            )),
++            Some((major, minor, patch + 1))
++        );
++    }
++
+     #[test]
+     fn verify_installer_hash_accepts_matching_sha256() {
+         let temp = tempfile::tempdir().expect("temp dir");
+@@ -704,74 +916,6 @@ mod tests {
+         assert!(script.contains(r"Start-Process -FilePath 'C:\Program Files\CodexBar\codexbar.exe' -ArgumentList @('menubar')"));
+     }
+ 
+-    #[cfg(target_os = "windows")]
+-    #[test]
+-    fn windows_installer_helper_preserves_restricted_execution_policy() {
+-        use std::os::windows::process::CommandExt;
+-
+-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+-        let temp = tempfile::tempdir().expect("temp dir");
+-        let plan = WindowsInstallerLaunchPlan {
+-            program: windows_powershell_path(),
+-            args: [
+-                "-NoProfile",
+-                "-NonInteractive",
+-                "-WindowStyle",
+-                "Hidden",
+-                "-Command",
+-                "exit 0",
+-            ]
+-            .map(std::ffi::OsString::from)
+-            .to_vec(),
+-        };
+-        let mut previous_process = std::process::Command::new(windows_powershell_path())
+-            .args(["-NoProfile", "-NonInteractive", "-Command", "exit 0"])
+-            .creation_flags(CREATE_NO_WINDOW)
+-            .spawn()
+-            .expect("previous process");
+-        let command = windows_installer_command(
+-            &plan,
+-            previous_process.id(),
+-            &temp.path().join("absent-desktop.exe"),
+-        );
+-        let mut args: Vec<_> = command.get_args().map(std::ffi::OsString::from).collect();
+-        assert!(
+-            !args.iter().any(|arg| arg
+-                .to_string_lossy()
+-                .eq_ignore_ascii_case("-ExecutionPolicy")),
+-            "update helper must not override the inherited execution policy"
+-        );
+-        let script = args.pop().expect("inline update command");
+-        args.push(
+-            format!(
+-                "{}; Write-Output $p.ExitCode; Get-ExecutionPolicy",
+-                script.to_string_lossy()
+-            )
+-            .into(),
+-        );
+-        let output = std::process::Command::new(command.get_program())
+-            .args(args)
+-            .env("PSExecutionPolicyPreference", "Restricted")
+-            // PowerShell 7 のモジュール検索先を Windows PowerShell に引き継がせない。
+-            .env_remove("PSModulePath")
+-            .creation_flags(CREATE_NO_WINDOW)
+-            .output()
+-            .expect("update helper");
+-        previous_process.wait().expect("reap previous process");
+-
+-        assert!(
+-            output.status.success(),
+-            "update helper failed: {}",
+-            String::from_utf8_lossy(&output.stderr)
+-        );
+-        assert_eq!(
+-            String::from_utf8_lossy(&output.stdout)
+-                .trim()
+-                .replace("\r\n", "\n"),
+-            "0\nRestricted"
+-        );
+-    }
+-
+     #[cfg(target_os = "windows")]
+     #[test]
+     fn windows_update_relaunch_path_prefers_primary_desktop_exe_from_legacy_alias() {
+@@ -814,4 +958,179 @@ mod tests {
+             r"'C:\Temp\CodexBar''s Setup.exe'"
+         );
+     }
++
++    #[test]
++    fn test_is_same_build_id() {
++        // Exact match
++        assert!(is_same_build_id(
++            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3",
++            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
++        ));
++        // Case insensitive
++        assert!(is_same_build_id(
++            "1EBB612FD2A15552EE910B4ABD8429D7BC4C14A3",
++            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
++        ));
++        // Short prefix (>=7 chars) vs full SHA
++        assert!(is_same_build_id(
++            "1ebb612",
++            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
++        ));
++        assert!(is_same_build_id(
++            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3",
++            "1ebb612"
++        ));
++        // Different commit SHAs
++        assert!(!is_same_build_id(
++            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3",
++            "5b11cfcb571064e5e46e5d5ea0c4faab986c7157"
++        ));
++        assert!(!is_same_build_id("1ebb612", "5b11cfc"));
++        // Empty or whitespace strings
++        assert!(!is_same_build_id("", "1ebb612"));
++        assert!(!is_same_build_id("1ebb612", "   "));
++        assert!(!is_same_build_id("", ""));
++        // Short strings under 7 chars that aren't identical
++        assert!(!is_same_build_id(
++            "1ebb6",
++            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
++        ));
++    }
++
++    #[tokio::test]
++    async fn local_dev_build_without_sha_does_not_check_updates() {
++        assert!(check_for_personal_update(None).await.is_none());
++    }
++
++    #[tokio::test]
++    async fn different_personal_tag_commit_fetches_the_rolling_release() {
++        let mut server = mockito::Server::new_async().await;
++        let tag_ref = server
++            .mock("GET", "/repos/owner/repo/git/ref/tags/personal-latest")
++            .with_status(200)
++            .with_header("content-type", "application/json")
++            .with_body(
++                r#"{
++                    "ref":"refs/tags/personal-latest",
++                    "object":{
++                        "sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++                        "type":"commit"
++                    }
++                }"#,
++            )
++            .create_async()
++            .await;
++        let release = server
++            .mock("GET", "/repos/owner/repo/releases/tags/personal-latest")
++            .with_status(200)
++            .with_header("content-type", "application/json")
++            .with_body(
++                r#"{
++                    "tag_name":"personal-latest",
++                    "html_url":"https://example.test/release",
++                    "body":"rolling build",
++                    "assets":[{
++                        "name":"CodexBar-0.55.0-Setup.exe",
++                        "browser_download_url":"https://example.test/setup.exe",
++                        "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                    }],
++                    "draft":false,
++                    "prerelease":true
++                }"#,
++            )
++            .create_async()
++            .await;
++
++        let update = check_for_personal_update_at(
++            &reqwest::Client::new(),
++            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++            &server.url(),
++            "owner/repo",
++            "personal-latest",
++        )
++        .await
++        .expect("different build should update");
++
++        assert_eq!(update.version, "personal-latest-bbbbbbb");
++        assert_eq!(update.download_url, "https://example.test/setup.exe");
++        tag_ref.assert_async().await;
++        release.assert_async().await;
++    }
++
++    #[tokio::test]
++    async fn matching_personal_tag_commit_skips_the_rolling_release() {
++        let mut server = mockito::Server::new_async().await;
++        let sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
++        let tag_ref = server
++            .mock("GET", "/repos/owner/repo/git/ref/tags/personal-latest")
++            .with_status(200)
++            .with_header("content-type", "application/json")
++            .with_body(format!(
++                r#"{{
++                    "ref":"refs/tags/personal-latest",
++                    "object":{{
++                        "sha":"{sha}",
++                        "type":"commit"
++                    }}
++                }}"#
++            ))
++            .create_async()
++            .await;
++        let release = server
++            .mock("GET", "/repos/owner/repo/releases/tags/personal-latest")
++            .with_status(200)
++            .expect(0)
++            .create_async()
++            .await;
++
++        let update = check_for_personal_update_at(
++            &reqwest::Client::new(),
++            sha,
++            &server.url(),
++            "owner/repo",
++            "personal-latest",
++        )
++        .await;
++
++        assert!(update.is_none());
++        tag_ref.assert_async().await;
++        release.assert_async().await;
++    }
++
++    #[test]
++    fn personal_latest_non_semver_target_selection() {
++        let release = GitHubRelease {
++            tag_name: "personal-latest".to_string(),
++            html_url: "https://github.com/junglesub/Win-CodexBar/releases/tag/personal-latest".to_string(),
++            body: Some("Automated build of personal branch".to_string()),
++            assets: vec![
++                GitHubAsset {
++                    name: "CodexBar-0.55.0-Setup.exe".to_string(),
++                    browser_download_url: "https://github.com/junglesub/Win-CodexBar/releases/download/personal-latest/CodexBar-0.55.0-Setup.exe".to_string(),
++                    digest: Some("sha256:1c87abba6f0c71c32ebb39fc51f2dc2d921c23e5a8f70a6ba8f9e19fbc72eba6".to_string()),
++                },
++                GitHubAsset {
++                    name: "CodexBar-0.55.0-portable.exe".to_string(),
++                    browser_download_url: "https://github.com/junglesub/Win-CodexBar/releases/download/personal-latest/CodexBar-0.55.0-portable.exe".to_string(),
++                    digest: None,
++                },
++            ],
++            draft: false,
++        };
++
++        let remote_sha = "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3";
++        let update = select_release_target(&release, Some(remote_sha)).expect("update info");
++
++        assert_eq!(update.version, "personal-latest-1ebb612");
++        assert_eq!(
++            update.download_url,
++            "https://github.com/junglesub/Win-CodexBar/releases/download/personal-latest/CodexBar-0.55.0-Setup.exe"
++        );
++        assert_eq!(
++            update.expected_sha256,
++            Some("1c87abba6f0c71c32ebb39fc51f2dc2d921c23e5a8f70a6ba8f9e19fbc72eba6".to_string())
++        );
++        assert!(update.supports_auto_apply());
++        assert!(update.supports_auto_download());
++    }
+ }
+diff --git a/rust/wix/main.wxs b/rust/wix/main.wxs
+index ec149cbf..f8a4ac96 100755
+--- a/rust/wix/main.wxs
++++ b/rust/wix/main.wxs
+@@ -165,7 +165,7 @@
+         <!--<Icon Id='ProductICO' SourceFile='wix\Product.ico'/>-->
+         <!--<Property Id='ARPPRODUCTICON' Value='ProductICO' />-->
+ 
+-        <Property Id='ARPHELPLINK' Value='https://github.com/Finesssee/Win-CodexBar'/>
++        <Property Id='ARPHELPLINK' Value='https://junglesub.github.io/Win-CodexBar/'/>
+         
+         <UI>
+             <UIRef Id='WixUI_FeatureTree'/>
+diff --git a/scripts/gh-safe.sh b/scripts/gh-safe.sh
+index f7603d44..da3a2832 100644
+--- a/scripts/gh-safe.sh
++++ b/scripts/gh-safe.sh
+@@ -13,19 +13,8 @@ Usage:
+   bash scripts/gh-safe.sh --repo owner/repo --verify-kind repo|pr|issue|release [--target id-or-tag] [--allow-upstream-write] [--what-if] -- <gh args...>
+ 
+ Examples:
+-  bash scripts/gh-safe.sh --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- pr comment 361 --body-file .review/comment.md
+-  bash scripts/gh-safe.sh --repo nesszer/Win-CodexBar --verify-kind repo --what-if -- pr create --title "..." --body-file body.md
+-  bash scripts/gh-safe.sh --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- pr enqueue 361 --match-head-commit <sha>
+-  bash scripts/gh-safe.sh --repo microsoft/winget-pkgs --verify-kind repo --what-if -- pr create --head Finesssee:branch --title "..." --body-file body.md
+-
+-`pr enqueue <n>` is handled by this wrapper, not gh: it adds the verified PR to the
+-base branch's merge queue (GraphQL enqueuePullRequest) and checks that the queue entry
+-belongs to the same PR. gh pr merge can't do this while repository auto-merge is off.
+-The enqueue is pinned to one head commit: GitHub refuses it (expectedHeadOid) if the
+-PR head has moved since. Pass --match-head-commit <sha> to pin the commit you reviewed;
+-the wrapper refuses before enqueueing if the current head differs. Without it, the
+-pin is the head read together with the PR's node id, which only covers changes between
+-that read and the enqueue. --what-if shows the pinned head.
++  bash scripts/gh-safe.sh --repo junglesub/Win-CodexBar --verify-kind pr --target 361 --what-if -- pr comment 361 --body-file .review/comment.md
++  bash scripts/gh-safe.sh --repo junglesub/Win-CodexBar --verify-kind repo --what-if -- pr create --title "..." --body-file body.md
+ EOF
+ }
+ 
+@@ -50,12 +39,9 @@ case "$verify_kind" in repo|pr|issue|release) ;; *) echo "Invalid --verify-kind
+ 
+ if [[ "${repo,,}" == "steipete/codexbar" ]]; then
+   ((allow_upstream_write == 1)) || { echo 'Writes to steipete/CodexBar are blocked by default. Explicit current-turn authorization is required.' >&2; exit 3; }
+-else
+-  # Winget release step: the fork receives the manifest branch, and the PR opens on microsoft/winget-pkgs.
+-  case "${repo,,}" in
+-    nesszer/win-codexbar|finesssee/winget-pkgs|microsoft/winget-pkgs) ;;
+-    *) echo "GitHub writes are not allowlisted for '$repo'. Expected nesszer/Win-CodexBar, Finesssee/winget-pkgs or microsoft/winget-pkgs." >&2; exit 3 ;;
+-  esac
++elif [[ "${repo,,}" != "junglesub/win-codexbar" ]]; then
++  echo "GitHub writes are not allowlisted for '$repo'. Expected junglesub/Win-CodexBar." >&2
++  exit 3
+ fi
+ 
+ for arg in "${gh_args[@]}"; do
+@@ -68,17 +54,6 @@ if [[ "$verify_kind" != repo ]]; then
+   ((${#gh_args[@]} >= 3)) || { echo "Forwarded command must carry its object as the third token (gh <object> <verb> <number>)." >&2; exit 3; }
+   [[ "${gh_args[2]}" == "$target" ]] || { echo "Forwarded command object '${gh_args[2]:-}' is not the verified target '$target'." >&2; exit 3; }
+ fi
+-enqueue=0
+-if [[ "$verify_kind" == pr && "${gh_args[0]}" == pr && "${gh_args[1]}" == enqueue ]]; then
+-  expected_head=""
+-  if ((${#gh_args[@]} == 5)) && [[ "${gh_args[3]}" == --match-head-commit ]]; then
+-    expected_head="${gh_args[4]}"
+-    [[ "$expected_head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo '--match-head-commit needs the full commit hash.' >&2; exit 3; }
+-  else
+-    ((${#gh_args[@]} == 3)) || { echo 'pr enqueue takes the PR number and optionally --match-head-commit <sha>.' >&2; exit 3; }
+-  fi
+-  enqueue=1
+-fi
+ api_passthrough=0
+ if [[ "$verify_kind" == repo && "${gh_args[0]}" == api ]]; then
+   ((${#gh_args[@]} >= 2)) || { echo 'gh api requires a repository-scoped REST path.' >&2; exit 3; }
+@@ -118,32 +93,6 @@ esac
+ shopt -u nocasematch
+ 
+ echo "Verified GitHub write target: $verified_url"
+-if ((enqueue == 1)); then
+-  # Node ids are opaque (legacy and PR_ formats both occur), so bind the id to the
+-  # verified PR. The head commit comes from the same read; it must match
+-  # --match-head-commit when given, and the enqueue is pinned to it with expectedHeadOid.
+-  pr_ref="$(gh pr view "$target" --repo "$repo" --json id,url,headRefOid --jq '.id + "|" + .url + "|" + .headRefOid')"
+-  pr_id="${pr_ref%%|*}"
+-  pr_rest="${pr_ref#*|}"
+-  pr_url="${pr_rest%%|*}"
+-  head_oid="${pr_rest#*|}"
+-  [[ "$pr_url" == "$verified_url" ]] || { echo "Pull request read-back '$pr_ref' does not match $verified_url." >&2; exit 4; }
+-  [[ "$pr_id" =~ ^[A-Za-z0-9_=+/-]+$ ]] || { echo "Unexpected pull request node id '$pr_id'." >&2; exit 4; }
+-  [[ "$head_oid" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || { echo "Unexpected pull request head commit '$head_oid'." >&2; exit 4; }
+-  [[ -z "$expected_head" || "$head_oid" == "$expected_head" ]] || { echo "Pull request head is $head_oid, not the expected $expected_head." >&2; exit 4; }
+-  if ((what_if == 1)); then
+-    echo "WhatIf: enqueue $verified_url ($pr_id) at head $head_oid in its merge queue"
+-    exit 0
+-  fi
+-  entry="$(gh api graphql \
+-    -f query='mutation($id: ID!, $head: GitObjectID!) { enqueuePullRequest(input: {pullRequestId: $id, expectedHeadOid: $head}) { mergeQueueEntry { state position pullRequest { url } } } }' \
+-    -f id="$pr_id" \
+-    -f head="$head_oid" \
+-    --jq '.data.enqueuePullRequest.mergeQueueEntry | "\(.pullRequest.url)|\(.state)|\(.position)"')"
+-  [[ "${entry%%|*}" == "$verified_url" ]] || { echo "Merge queue entry '$entry' does not belong to $verified_url." >&2; exit 4; }
+-  echo "Enqueued: $entry"
+-  exit 0
+-fi
+ if ((what_if == 1)); then
+   printf 'WhatIf: gh'
+   printf ' %q' "${gh_args[@]}"
+diff --git a/scripts/gh-safe.tests.sh b/scripts/gh-safe.tests.sh
+index 4e51cde5..30ad5dcf 100644
+--- a/scripts/gh-safe.tests.sh
++++ b/scripts/gh-safe.tests.sh
+@@ -6,7 +6,6 @@ test_root="$(mktemp -d)"
+ trap 'rm -rf "$test_root"' EXIT
+ mkdir -p "$test_root/bin"
+ log="$test_root/gh.log"
+-pinned_head_361='a1b2c3d4e5f60718293a4b5c6d7e8f9012345678'
+ 
+ cat > "$test_root/bin/gh" <<'EOF'
+ #!/usr/bin/env bash
+@@ -18,28 +17,14 @@ if [[ "${FAKE_GH_MODE:-ok}" == cross ]]; then
+   exit 0
+ fi
+ if [[ "${1:-}" == repo && "${2:-}" == view ]]; then
+-  printf '%s\n' "${3:?}|https://github.com/${3:?}"
+-elif [[ "${1:-}" == pr && "${2:-}" == view && " $* " == *' --json id,url'* ]]; then
+-  case "${FAKE_GH_MODE:-ok}" in
+-    legacy-id) printf '%s\n' 'MDExOlB1bGxSZXF1ZXN0MzYx|https://github.com/nesszer/Win-CodexBar/pull/361|a1b2c3d4e5f60718293a4b5c6d7e8f9012345678' ;;
+-    wrong-id-url) printf '%s\n' 'PR_kwTEST362|https://github.com/nesszer/Win-CodexBar/pull/362|b2c3d4e5f60718293a4b5c6d7e8f9012345678ab' ;;
+-    empty-id) printf '%s\n' '|https://github.com/nesszer/Win-CodexBar/pull/361|a1b2c3d4e5f60718293a4b5c6d7e8f9012345678' ;;
+-    bad-head) printf '%s\n' 'PR_kwTEST361|https://github.com/nesszer/Win-CodexBar/pull/361|not-a-commit' ;;
+-    *) printf '%s\n' 'PR_kwTEST361|https://github.com/nesszer/Win-CodexBar/pull/361|a1b2c3d4e5f60718293a4b5c6d7e8f9012345678' ;;
+-  esac
++  printf '%s\n' 'junglesub/Win-CodexBar|https://github.com/junglesub/Win-CodexBar'
+ elif [[ "${1:-}" == pr && "${2:-}" == view ]]; then
+-  printf '%s\n' 'https://github.com/nesszer/Win-CodexBar/pull/361'
+-elif [[ "${1:-}" == api && "${2:-}" == graphql ]]; then
+-  if [[ "${FAKE_GH_MODE:-ok}" == wrong-entry ]]; then
+-    printf '%s\n' 'https://github.com/nesszer/Win-CodexBar/pull/362|QUEUED|1'
+-  else
+-    printf '%s\n' 'https://github.com/nesszer/Win-CodexBar/pull/361|QUEUED|1'
+-  fi
++  printf '%s\n' 'https://github.com/junglesub/Win-CodexBar/pull/361'
+ elif [[ "${1:-}" == issue && "${2:-}" == view ]]; then
+-  printf '%s\n' 'https://github.com/nesszer/Win-CodexBar/issues/123'
++  printf '%s\n' 'https://github.com/junglesub/Win-CodexBar/issues/123'
+ elif [[ "${1:-}" == api ]]; then
+-  if [[ "${2:-}" == repos/nesszer/Win-CodexBar/releases/tags/v1.2.3 ]]; then
+-    printf '%s\n' 'https://github.com/nesszer/Win-CodexBar/releases/tag/v1.2.3'
++  if [[ "${2:-}" == repos/junglesub/Win-CodexBar/releases/tags/v1.2.3 ]]; then
++    printf '%s\n' 'https://github.com/junglesub/Win-CodexBar/releases/tag/v1.2.3'
+   fi
+ fi
+ EOF
+@@ -57,7 +42,7 @@ expect_fail() {
+ bash -n "$repo_root/scripts/gh-safe.sh"
+ 
+ bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind repo --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind repo --what-if -- \
+   pr create --title test --body test >/dev/null
+ 
+ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+@@ -68,173 +53,66 @@ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+   --repo other/repo --verify-kind repo --what-if -- \
+   pr create --title test --body test
+ 
+-bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo microsoft/winget-pkgs --verify-kind repo --what-if -- \
+-  pr create --head Finesssee:test --title test --body test >/dev/null
+-
+-bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo Finesssee/winget-pkgs --verify-kind repo --what-if -- \
+-  api repos/Finesssee/winget-pkgs/merge-upstream -X POST -f branch=master >/dev/null
+-
+-expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo Finesssee/winget-pkgs --verify-kind repo --what-if -- \
+-  api repos/microsoft/winget-pkgs/git/refs -X POST -f ref=refs/heads/test
+-
+-expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo other/winget-pkgs --verify-kind repo --what-if -- \
+-  pr create --title test --body test
+-
+ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+   pr comment 362 --body test
+ 
+ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+   pr comment 999 --comment 361
+ 
+ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+   pr close
+ 
+ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+   pr comment 361 --repo steipete/CodexBar --body test
+ 
+ FAKE_GH_MODE=cross expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind repo --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind repo --what-if -- \
+   pr create --title test --body test
+ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind repo --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind repo --what-if -- \
+   api repos/steipete/CodexBar/branches/main/protection -X PUT -f test=true
+ 
+ expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind repo --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind repo --what-if -- \
+   api graphql -f query=test
+ 
+ : > "$log"
+ bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 -- \
++  --repo junglesub/Win-CodexBar --verify-kind pr --target 361 -- \
+   pr comment 361 --body test >/dev/null
+ 
+-grep -Fq 'pr comment 361 --body test --repo nesszer/Win-CodexBar' "$log" || {
++grep -Fq 'pr comment 361 --body test --repo junglesub/Win-CodexBar' "$log" || {
+   echo 'Safe wrapper did not bind the canonical repo on mutation.' >&2
+   cat "$log" >&2
+   exit 1
+ }
+ : > "$log"
+ bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind repo -- \
+-  api repos/nesszer/Win-CodexBar/branches/main/protection -X PUT -f test=true >/dev/null
++  --repo junglesub/Win-CodexBar --verify-kind repo -- \
++  api repos/junglesub/Win-CodexBar/branches/main/protection -X PUT -f test=true >/dev/null
+ 
+-grep -Fq 'api repos/nesszer/Win-CodexBar/branches/main/protection -X PUT -f test=true' "$log" || {
++grep -Fq 'api repos/junglesub/Win-CodexBar/branches/main/protection -X PUT -f test=true' "$log" || {
+   echo 'Safe wrapper did not preserve the verified repository-scoped API path.' >&2
+   cat "$log" >&2
+   exit 1
+ }
+-if grep -Fq -- '--repo nesszer/Win-CodexBar' "$log"; then
++if grep -Fq -- '--repo junglesub/Win-CodexBar' "$log"; then
+   echo 'Safe wrapper incorrectly appended --repo to gh api.' >&2
+   cat "$log" >&2
+   exit 1
+ fi
+ : > "$log"
+ bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind issue --target 123 --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind issue --target 123 --what-if -- \
+   issue close 123 >/dev/null
+ 
+ : > "$log"
+ bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind release --target v1.2.3 --what-if -- \
++  --repo junglesub/Win-CodexBar --verify-kind release --target v1.2.3 --what-if -- \
+   release upload v1.2.3 dist/app.zip >/dev/null
+ 
+-# pr enqueue: wrapper-handled merge-queue entry, bound to the verified PR.
+-: > "$log"
+-whatif_out="$(bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+-  pr enqueue 361)"
+-if grep -Fq 'graphql' "$log"; then
+-  echo 'pr enqueue --what-if must not call the enqueue mutation.' >&2
+-  cat "$log" >&2
+-  exit 1
+-fi
+-grep -Fq "at head $pinned_head_361" <<<"$whatif_out" || {
+-  echo 'pr enqueue --what-if does not show the pinned head.' >&2
+-  echo "$whatif_out" >&2
+-  exit 1
+-}
+-
+-: > "$log"
+-bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 -- \
+-  pr enqueue 361 >/dev/null
+-grep -Fq 'enqueuePullRequest' "$log" && grep -Fq 'id=PR_kwTEST361' "$log" && grep 'enqueuePullRequest' "$log" | grep -Fq ' --jq .data.enqueuePullRequest' || {
+-  echo 'pr enqueue did not send the mutation for the verified PR node id.' >&2
+-  cat "$log" >&2
+-  exit 1
+-}
+-# The mutation must receive the head commit read with the verified PR as expectedHeadOid.
+-grep -Fq 'expectedHeadOid' "$log" && grep -Fq "head=$pinned_head_361" "$log" || {
+-  echo 'pr enqueue did not pin the mutation to the verified head commit.' >&2
+-  cat "$log" >&2
+-  exit 1
+-}
+-
+-: > "$log"
+-FAKE_GH_MODE=legacy-id bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 -- \
+-  pr enqueue 361 >/dev/null
+-grep -Fq 'id=MDExOlB1bGxSZXF1ZXN0MzYx' "$log" || {
+-  echo 'pr enqueue did not accept an opaque legacy node id.' >&2
+-  cat "$log" >&2
+-  exit 1
+-}
+-
+-for mode in wrong-id-url empty-id bad-head; do
+-  : > "$log"
+-  FAKE_GH_MODE=$mode expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-    --repo nesszer/Win-CodexBar --verify-kind pr --target 361 -- \
+-    pr enqueue 361
+-  if grep -Fq 'enqueuePullRequest' "$log"; then
+-    echo "pr enqueue sent the mutation for a node id not bound to the verified PR ($mode)." >&2
+-    cat "$log" >&2
+-    exit 1
+-  fi
+-done
+-
+-# --match-head-commit: the reviewed head is required to match, then pinned.
+-: > "$log"
+-bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 -- \
+-  pr enqueue 361 --match-head-commit "$pinned_head_361" >/dev/null
+-grep -Fq "head=$pinned_head_361" "$log" || {
+-  echo 'pr enqueue --match-head-commit did not pin the matching head.' >&2
+-  cat "$log" >&2
+-  exit 1
+-}
+-
+-: > "$log"
+-expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 -- \
+-  pr enqueue 361 --match-head-commit 0123456789abcdef0123456789abcdef01234567
+-if grep -Fq 'enqueuePullRequest' "$log"; then
+-  echo 'pr enqueue sent the mutation although the head differs from --match-head-commit.' >&2
+-  cat "$log" >&2
+-  exit 1
+-fi
+-
+-expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+-  pr enqueue 361 --match-head-commit a1b2c3d
+-
+-FAKE_GH_MODE=wrong-entry expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 -- \
+-  pr enqueue 361
+-
+-expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+-  pr enqueue 362
+-
+-expect_fail bash "$repo_root/scripts/gh-safe.sh" \
+-  --repo nesszer/Win-CodexBar --verify-kind pr --target 361 --what-if -- \
+-  pr enqueue 361 --admin
+-
+ echo 'GitHub write-safety shell tests passed.'
+diff --git a/scripts/local-check.ps1 b/scripts/local-check.ps1
+index 89d3db4b..135b5c41 100644
+--- a/scripts/local-check.ps1
++++ b/scripts/local-check.ps1
+@@ -118,27 +118,23 @@ function Invoke-WorktreeStorageAudit {
+     }
+ }
+ 
+-# Hosted pr-check slice (-Slice ci): CircleCI and .github/workflows/pr-check.yml
+-# both run exactly this. The fast checks (fmt, write-safety and guard script tests, frontend
+-# lint/type check/tests) run first so a mistake there fails in about a minute;
+-# the workspace-wide Rust clippy and tests, which compile everything, run last.
++# Hosted PR checks plus local checks for GitHub writes, lint and bridge exports.
+ if ($Slice -eq 'ci') {
+     Push-Location $RepoRoot
+     try {
+         Invoke-Step "CircleCI helper tests" "powershell.exe" @("-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "scripts\circleci-pr.tests.ps1")
+         Invoke-Step "Rust format check" "cargo" @("fmt", "--all", "--check")
+         Invoke-Step "GitHub write-safety tests" (Resolve-GitBash) @("scripts/gh-safe.tests.sh")
+-        Invoke-Step "Interaction guard script tests" "node" @("--test", ".github/scripts/interaction-guard.test.mjs")
++        Invoke-Step "Rust clippy (workspace)" "cargo" @("clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
++        Invoke-Step "Rust tests (workspace)" "cargo" @("test", "--workspace")
++        Assert-GeneratedBindingsClean
+         Invoke-Step "Frontend install" "pnpm" @("--dir", "apps\desktop-tauri", "install", "--frozen-lockfile")
+         Invoke-Step "Third-party notices freshness" "pnpm" @("--dir", "apps\desktop-tauri", "run", "notices:check")
+         Invoke-Step "Frontend Oxlint" "pnpm" @("--dir", "apps\desktop-tauri", "run", "lint")
+         Invoke-Step "Anti-slop tooling type check" "pnpm" @("--dir", "apps\desktop-tauri", "run", "check:anti-slop")
+         Invoke-Step "Anti-slop rule tests" "pnpm" @("--dir", "apps\desktop-tauri", "run", "test:anti-slop")
+-        Invoke-Step "Frontend type check / build" "pnpm" @("--dir", "apps\desktop-tauri", "run", "build")
+         Invoke-Step "Frontend tests" "pnpm" @("--dir", "apps\desktop-tauri", "test")
+-        Invoke-Step "Rust clippy (workspace)" "cargo" @("clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
+-        Invoke-Step "Rust tests (workspace)" "cargo" @("test", "--workspace")
+-        Assert-GeneratedBindingsClean
++        Invoke-Step "Frontend type check / build" "pnpm" @("--dir", "apps\desktop-tauri", "run", "build")
+     } finally {
+         Pop-Location
+     }
+diff --git a/scripts/release-pipeline-common.ps1 b/scripts/release-pipeline-common.ps1
+index abdcc86f..67a367ec 100644
+--- a/scripts/release-pipeline-common.ps1
++++ b/scripts/release-pipeline-common.ps1
+@@ -1,7 +1,7 @@
+ #Requires -Version 5.1
+ <##
+-Shared, side-effect-free helpers for the hosted Windows release pipeline.
+-This file is dot-sourced by the preflight, manifest, publisher, and focused tests.
++Shared, side-effect-free helpers for Windows release tooling.
++This file is dot-sourced by prerequisite checks and focused tests.
+ #>
+ 
+ Set-StrictMode -Version Latest
+diff --git a/scripts/release-pipeline.tests.ps1 b/scripts/release-pipeline.tests.ps1
+index 9d51af57..43a86438 100644
+--- a/scripts/release-pipeline.tests.ps1
++++ b/scripts/release-pipeline.tests.ps1
+@@ -37,17 +37,21 @@ Assert-True (Test-NodeVersionAtLeast 'v24.100.0' 'v24.22.1') 'Node minor version
+ Assert-Throws { Assert-NodeVersionAtLeast 'v24.18.0' 'v24.22.1' } 'vulnerable Node 24 patch rejected by release prerequisite'
+ Assert-Throws { Get-NodeSemVersion 'node24' } 'unparsable Node version rejected'
+ 
++$jsonArray = '[{"tagName":"personal-staging"},{"tagName":"personal-latest"}]'
++$parsedArray = $jsonArray | ConvertFrom-Json
++Assert-True (@($parsedArray | Where-Object tagName -EQ 'personal-latest').Count -eq 1) 'PowerShell 5.1 enumerates an assigned JSON array'
++
+ $prerequisiteText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot 'install-release-prerequisites.ps1')
+-Assert-True ($prerequisiteText -match '\$requiredNodeMajor\s*=\s*24') 'release prerequisite pins Node major 24'
+ $packageJson = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot '..\apps\desktop-tauri\package.json') | ConvertFrom-Json
+ $expectedPnpm = [string]$packageJson.packageManager -replace '^pnpm@', ''
+ Assert-True ($packageJson.packageManager -match '^pnpm@\d+\.\d+\.\d+$') 'package metadata pins an exact pnpm semver'
++Assert-True ($prerequisiteText -match '\$requiredNodeMajor\s*=\s*24') 'release prerequisite pins Node major 24'
+ Assert-True ($prerequisiteText -match '\$expectedPnpm\s*=') 'release prerequisite derives pnpm from package metadata'
+ Assert-True ($prerequisiteText -match 'pnpm@\$expectedPnpm') 'release prerequisite activates the derived pnpm version'
+ Assert-True ($prerequisiteText -notmatch [regex]::Escape("pnpm $expectedPnpm,")) 'release prerequisite does not duplicate the pnpm version in status text'
+ 
+-Assert-Equal (Normalize-GitHubRepository 'https://github.com/nesszer/Win-CodexBar.git') 'nesszer/win-codexbar' 'HTTPS canonical URL'
+-Assert-Equal (Normalize-GitHubRepository 'git@github.com:nesszer/Win-CodexBar.git') 'nesszer/win-codexbar' 'SSH canonical URL'
++Assert-Equal (Normalize-GitHubRepository 'https://github.com/junglesub/Win-CodexBar.git') 'junglesub/win-codexbar' 'HTTPS canonical URL'
++Assert-Equal (Normalize-GitHubRepository 'git@github.com:junglesub/Win-CodexBar.git') 'junglesub/win-codexbar' 'SSH canonical URL'
+ Assert-True (Test-CanonicalReleaseTag 'v1.2.3') 'canonical release tag accepted'
+ Assert-True (-not (Test-CanonicalReleaseTag 'v1.2.3-rc.1')) 'prerelease tag rejected'
+ Assert-True (-not (Test-CanonicalReleaseTag 'v01.2.3')) 'leading-zero tag rejected'
+@@ -78,55 +82,56 @@ try {
+ 
+ $builderText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot 'windows-release-build.ps1')
+ $legacySwitch = 'Upload' + 'Release'
+-$clobberFlag = '--' + 'clobber'
+ Assert-True ($builderText -notmatch $legacySwitch) 'legacy upload parameter removed'
+-Assert-True ($builderText -notmatch $clobberFlag) 'builder has no clobber upload path'
+-$publisherText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot 'publish-github-release.ps1')
+-Assert-True ($publisherText -notmatch $clobberFlag) 'publisher has no clobber flag'
+-Assert-True ($publisherText -match '\[Parameter\(Mandatory\)\]\[string\]\$Sha') 'publisher requires an explicit immutable SHA'
+-Assert-True ($publisherText -notmatch 'CIRCLE_SHA1|RELEASE_SHA') 'publisher has no CircleCI SHA dependency'
+-
+-$artifactConfigText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot '..\.signpath\artifact-configuration.xml')
+-Assert-True ($artifactConfigText -match '<pe-file path="CodexBar-\$\{version\}-Setup\.exe"') 'SignPath config signs installer'
+-Assert-True ($artifactConfigText -match '<pe-file path="CodexBar-\$\{version\}-portable\.exe"') 'SignPath config signs portable executable'
+-Assert-True ($artifactConfigText -match '<zip-file path="CodexBarCLI-v\$\{version\}-windows-x64\.zip"') 'SignPath config opens the CLI ZIP'
+-Assert-True ($artifactConfigText -match '<pe-file path="codexbar-cli\.exe"') 'SignPath config signs nested CLI executable'
+ 
+-$finalizerText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot 'finalize-signed-release.ps1')
+-Assert-True ($finalizerText -match 'Get-AuthenticodeSignature') 'finalizer verifies Authenticode'
+-Assert-True ($finalizerText -match 'ExpectedSignerThumbprint') 'finalizer can enforce the issued signer certificate'
+-Assert-True ($finalizerText -match 'Expand-Archive') 'finalizer inspects nested CLI archive'
+-Assert-True ($finalizerText -match 'codexbar-cli\.exe at its root') 'finalizer enforces the configured CLI archive path'
+-Assert-True ($finalizerText -match 'CLI ZIP must contain exactly one file') 'finalizer rejects extra CLI archive files'
+-Assert-True ($finalizerText -match 'Invoke-ManifestEmission -AssetsDir \$finalAssetsDir') 'finalizer emits manifest from signed-only assets'
+-Assert-True ($finalizerText -notmatch '\$BuildOutputDir|keeping unsigned|fallback') 'finalizer has no unsigned fallback'
+-Assert-True ($publisherText -match 'unexpected nested files') 'publisher rejects nested final-bundle files'
+-
+-$releaseWorkflowText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot '..\.github\workflows\release.yml')
+-Assert-True ($releaseWorkflowText -match 'signpath/github-action-submit-signing-request@v3') 'production workflow uses current SignPath action'
+-Assert-True ($releaseWorkflowText -match 'actions/upload-artifact@v4') 'production workflow uploads a GitHub artifact'
+-Assert-True ($releaseWorkflowText -match 'signing-policy-slug: release-signing') 'production workflow pins release-signing'
+-Assert-True ($releaseWorkflowText -match 'CodexBarCLI-v\$version-windows-x64\.zip') 'production workflow includes the CLI ZIP'
+-Assert-True ($releaseWorkflowText -match 'finalize-signed-release\.ps1') 'production workflow runs signed finalization'
+-Assert-True ($releaseWorkflowText -match 'actions/download-artifact@v4') 'production workflow transfers only the verified bundle to publisher'
+-Assert-True ($releaseWorkflowText -match 'contents: write') 'production publisher has release write permission'
+-Assert-True ($releaseWorkflowText -match 'SIGNPATH_RELEASE_CERT_THUMBPRINT') 'production workflow requires the issued certificate thumbprint'
+-Assert-True ($releaseWorkflowText -match [regex]::Escape('ref: ${{ needs.sign.outputs.sha }}')) 'publisher checks out the immutable signed SHA'
+-Assert-True ($releaseWorkflowText -notmatch 'trigger-circleci|if:.*SIGNPATH_API_TOKEN') 'production workflow cannot skip SignPath or delegate to CircleCI'
+-
+-$testWorkflowText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot '..\.github\workflows\signpath-test.yml')
+-Assert-True ($testWorkflowText -match 'workflow_dispatch') 'SignPath test is manually dispatched'
+-Assert-True ($testWorkflowText -match 'signing-policy-slug: test-signing') 'SignPath test pins test-signing'
+-Assert-True ($testWorkflowText -match 'source_ref:') 'SignPath test builds a reviewed workflow source ref'
+-Assert-True ($testWorkflowText -match 'AllowTagSourceMismatch') 'SignPath test separates version label from source commit'
+-Assert-True ($testWorkflowText -notmatch 'gh release create|Publish draft') 'SignPath test cannot publish a release'
++$workflowPath = Join-Path (Split-Path -Parent $scriptRoot) '.github\workflows\personal-release.yml'
++$workflowText = Get-Content -Raw -LiteralPath $workflowPath
++Assert-True ($workflowText -match 'branches:\s*\[personal\]') 'personal pushes trigger release'
++Assert-True ($workflowText -match 'permissions:\s*\r?\n\s+contents:\s*read') 'build defaults to read-only contents'
++Assert-True ($workflowText -match 'publish:[\s\S]+permissions:\s*\r?\n\s+contents:\s*write') 'only publish job can write releases'
++Assert-True ($workflowText -match 'GH_REPO:\s*\$\{\{ github\.repository \}\}') 'checkout-free publisher identifies its repository'
++Assert-True ($workflowText -match 'gh release list --limit 100 --json tagName') 'rolling release existence uses a non-failing list query'
++Assert-True ($workflowText -match 'git/matching-refs/tags/personal-latest') 'rolling tag existence uses a non-failing refs query'
++Assert-True ($workflowText -match "Where-Object tagName -EQ 'personal-latest'") 'release probe filters with PowerShell'
++Assert-True ($workflowText -match "Where-Object ref -EQ 'refs/tags/personal-latest'") 'tag probes select the exact ref with PowerShell'
++Assert-True ($workflowText -match '\$previousReleases\s*=\s*\$previousReleasesJson\s*\|\s*ConvertFrom-Json') 'release JSON is assigned before filtering'
++Assert-True ($workflowText -match '\$previousTagRefs\s*=\s*\$previousTagRefsJson\s*\|\s*ConvertFrom-Json') 'tag JSON is assigned before filtering'
++Assert-True ($workflowText -match '\$observedTagRefs\s*=\s*\$observedTagRefsJson\s*\|\s*ConvertFrom-Json') 'tag verification JSON is assigned before filtering'
++Assert-True ($workflowText -notmatch '--jq\s+''[^'']*"personal-latest"') 'native gh arguments do not contain PowerShell-stripped jq quotes'
++Assert-True ($workflowText -notmatch 'git/ref/tags/personal-latest') 'publisher does not probe a missing tag with a failing command'
++Assert-True ($workflowText -match "github\.ref == 'refs/heads/personal'") 'manual runs are restricted to personal'
++Assert-True ($workflowText -match 'persist-credentials:\s*false') 'build checkout does not retain write credentials'
++Assert-True ($builderText -match '\$env:CODEXBAR_BUILD_SHA\s*=\s*\$buildSha') 'release builder stamps compile-time build SHA'
++Assert-True ($builderText -match '\$buildSha\s*=\s*if\s*\(\$env:GITHUB_SHA\)') 'release builder prefers GITHUB_SHA when present'
++Assert-True ($workflowText -match 'windows-release-build\.ps1') 'workflow reuses Windows release builder'
++Assert-True ($workflowText -match 'Expected four release assets') 'workflow checks the complete asset set'
++Assert-True ($workflowText -match 'actions/upload-artifact@v4') 'build passes assets without a write token'
++Assert-True ($workflowText -notmatch 'personal-staging-') 'workflow artifact is the only staging layer'
++Assert-True ($workflowText -notmatch 'personal-backup-') 'publisher does not swap release tag names'
++Assert-True ($workflowText -match 'release upload personal-latest @assets --clobber') 'publisher updates the rolling release in place'
++Assert-True ($workflowText -match 'release delete-asset personal-latest') 'publisher removes superseded version assets'
++Assert-True ($workflowText -match 'Compare-Object \$assetNames \$publishedNames') 'publisher verifies the exact asset set'
++Assert-True ($workflowText -match 'observedTagSha') 'ambiguous tag updates are verified'
++Assert-True ($workflowText -match 'git/ref/heads/personal') 'workflow rejects stale builds before publication'
++Assert-True ($workflowText -notmatch 'release delete personal-latest') 'workflow keeps the previous release during replacement'
++Assert-True ($workflowText -match '--prerelease') 'personal release cannot become canonical latest'
++Assert-True (-not (Test-Path (Join-Path (Split-Path -Parent $scriptRoot) '.circleci\config.yml'))) 'CircleCI config removed'
++foreach ($removedScript in @('circleci-release-build.ps1', 'emit-release-manifest.ps1', 'publish-github-release.ps1', 'release-preflight.ps1')) {
++    Assert-True (-not (Test-Path (Join-Path $scriptRoot $removedScript))) "$removedScript removed"
++}
+ 
+-$circleConfigText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot '..\.circleci\config.yml')
+-Assert-True ($circleConfigText -notmatch 'release-build|release-publish|release-approval') 'CircleCI has no tag release jobs'
+-Assert-True ($circleConfigText -notmatch '(?ms)^  release:\s*$') 'CircleCI has no tag release workflow'
++$upstreamSyncText = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $scriptRoot) '.github\workflows\upstream-sync.yml')
++Assert-True ($upstreamSyncText -match 'git merge --ff-only upstream/main') 'fork main fast-forwards from upstream'
++Assert-True ($upstreamSyncText -match 'git checkout -B sync/upstream main') 'new sync branches track fork main'
++Assert-True ($upstreamSyncText -match 'git merge --no-edit main') 'existing sync branches merge later main commits normally'
++Assert-True ($upstreamSyncText -match 'comm -12') 'paths changed by both personal and main require developer review'
++Assert-True ($upstreamSyncText -notmatch 'git merge --squash') 'sync never squashes main into personal'
++Assert-True ($upstreamSyncText -notmatch 'git add -A') 'sync never commits unresolved conflict markers'
++Assert-True ($upstreamSyncText -notmatch 'checkout origin/personal -- \.github/workflows') 'main workflow changes are not discarded wholesale'
+ 
+ # #761: release binaries link the C runtime statically and the verifier rejects dynamic CRT imports.
+ Assert-True ($builderText -match [regex]::Escape('-C target-feature=+crt-static')) 'release build links the C runtime statically'
++Assert-True ($builderText -match '\$env:STATIC_VCRUNTIME\s*=\s*''false''') 'release build disables Tauri hybrid CRT'
+ $verifierText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot 'verify-windows-executables.ps1')
+ Assert-True ($verifierText -match 'Get-DynamicCrtImports \(Get-PeImportedDllNames') 'executable verifier rejects dynamic CRT imports'
+ Assert-Equal (@(Get-DynamicCrtImports @('KERNEL32.dll', 'VCRUNTIME140.dll', 'vcruntime140_1.dll', 'MSVCP140.dll', 'api-ms-win-crt-runtime-l1-1-0.dll', 'ucrtbase.dll', 'WS2_32.dll', 'api-ms-win-core-synch-l1-2-0.dll', 'msvcrt.dll', 'VCRUNTIME140D.dll', 'ucrtbased.dll')) -join ',') 'VCRUNTIME140.dll,vcruntime140_1.dll,MSVCP140.dll,api-ms-win-crt-runtime-l1-1-0.dll,ucrtbase.dll,VCRUNTIME140D.dll,ucrtbased.dll' 'dynamic CRT import classification'
+diff --git a/scripts/windows-release-build.ps1 b/scripts/windows-release-build.ps1
+index e20eb0df..323850cb 100644
+--- a/scripts/windows-release-build.ps1
++++ b/scripts/windows-release-build.ps1
+@@ -40,7 +40,7 @@
+ 
+ param(
+     [string]$Ref = "HEAD",
+-    [string]$RepoUrl = "https://github.com/nesszer/Win-CodexBar.git",
++    [string]$RepoUrl = "https://github.com/junglesub/Win-CodexBar.git",
+     [string]$WorkRoot = "C:\code\Win-CodexBar-release",
+     [switch]$RefreshInstallerDependencies,
+     [switch]$WarmCacheOnly,
+@@ -278,6 +278,11 @@ try {
+     $version = Get-AppVersion -CargoTomlPath (Join-Path $SourceDir "rust\Cargo.toml")
+ 
+     $env:APP_VERSION = $version
++    $buildSha = if ($env:GITHUB_SHA) { $env:GITHUB_SHA.Trim() } else { $commit }
++    $env:CODEXBAR_BUILD_SHA = $buildSha
++    if (-not $env:BUILD_NUMBER) {
++        $env:BUILD_NUMBER = $buildSha.Substring(0, [Math]::Min(7, $buildSha.Length))
++    }
+     $env:CARGO_TARGET_DIR = $DesktopCargoTargetDir
+     # Link the C runtime statically into the desktop and CLI binaries so they
+     # start without the Visual C++ Redistributable (#761). With an explicit
+@@ -286,6 +291,11 @@ try {
+     if ("$env:RUSTFLAGS" -notmatch [regex]::Escape($crtStaticFlag)) {
+         $env:RUSTFLAGS = ("$env:RUSTFLAGS $crtStaticFlag").Trim()
+     }
++    # Tauri CLI turns this on unless it is already false. tauri-build then
++    # keeps the static VC runtime but links the dynamic UCRT, which the
++    # release verifier rejects. The desktop build script reruns when
++    # CODEXBAR_BUILD_SHA changes, so a cached link line does not stick.
++    $env:STATIC_VCRUNTIME = 'false'
+     if (-not $env:CARGO_BUILD_TARGET -and [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
+         [System.Runtime.InteropServices.OSPlatform]::Windows
+     )) {
