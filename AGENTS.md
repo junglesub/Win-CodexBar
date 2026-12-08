@@ -2,6 +2,14 @@
 
 Win-CodexBar is the Windows port of CodexBar: a tray app that shows AI-provider usage and limits. This file holds the rules for working in this repo. Long reference material lives in `docs/`; the [docs index](#docs-index) says where.
 
+## This fork
+
+This tree is `junglesub/Win-CodexBar-patched`: upstream `nesszer/Win-CodexBar` plus the fork's patches. Where this file and the fork differ, the fork wins:
+
+- CI and releases: the CircleCI, Blacksmith and interaction-guard setup below is upstream's. This fork has none of it. Its hosted check is `.github/workflows/pr-check.yml` on GitHub-hosted Windows, and `.github/workflows/personal-release.yml` publishes the rolling `personal-latest` prerelease. See `CONTEXT.md` and `docs/release/ci-cd.md`.
+- GitHub writes: `scripts/gh-safe.sh` is bound to `junglesub/Win-CodexBar-patched`. Treat `nesszer/Win-CodexBar` and `steipete/CodexBar` as read-only unless the user asks for a write there in the current task.
+- Product rules the fork keeps on every upstream update (Float Bar three-slot display, Antigravity without remote OAuth, the `personal-latest` updater) are in `docs/personal/commits-after-main.md`.
+
 ## How to use this file
 
 - Read the code before you rely on memory or on a doc. The sources of truth are `apps/desktop-tauri` and `rust/src`. When a doc and the code disagree, the code wins; fix the doc.

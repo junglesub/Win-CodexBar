@@ -1,113 +1,49 @@
-# Providers
+# Providers (Windows)
 
-This page explains how a provider is added and fetched in Win-CodexBar, how its usage windows and pace work, and what is special about individual providers. The upstream `docs/providers.md` describes the macOS app. Its ids and fallback order differ from this port, so check the code before you copy anything from it.
+Windows rewrite of the *role* of upstream `docs/providers.md`: how providers are registered and fetched in **this** repo.
+Do **not** treat upstream’s full strategy table as authoritative for Win-CodexBar without checking code — IDs and auto-order drift.
 
-## Add a provider
+## Single factory
 
-1. Add a `ProviderId` variant in `rust/src/core/provider/id.rs`, and its metadata row in `rust/src/core/provider/spec.rs`: `cli_name`, `display_name`, `from_cli_name` and, if it uses cookies, the cookie domain.
-2. Implement the `Provider` trait in `rust/src/providers/<name>/`.
-3. Add a match arm in `instantiate` in `rust/src/core/provider_factory.rs`.
-4. Add a match arm in `pace_capability` in the same file. Map the provider to its own `PACE_CAPABILITY`, or to `ProviderPaceCapability::UNSUPPORTED`. See [Pace](#pace).
+All shells and the CLI construct providers through:
 
-Both matches are exhaustive, so a missing arm doesn't compile. A test checks that every id can be built.
+```text
+codexbar::core::instantiate_provider  →  rust/src/core/provider_factory.rs
+```
 
-`ProviderId` lives in `rust/src/core/provider/id.rs`. Its names, aliases, brand color and metadata are one row in `rust/src/core/provider/spec.rs`. The factory match is **exhaustive** (a missing arm is a compile error). Tests make sure every id instantiates.
+`ProviderId` lives in `rust/src/core/provider.rs`. The factory match is **exhaustive** (missing arm = compile error). Tests ensure every id instantiates.
 
-Rules:
+**Never** duplicate provider factories in the Tauri shell or ad-hoc commands.
 
-- `instantiate_provider` is the only provider factory. The desktop shell and the CLI both use it. Don't write another one.
-- Keep parsing, auth and display choices inside the provider module. Shared code has no `if provider == X` branches. When shared code needs a provider-specific answer, add a typed field or a trait method with a default, as `menu_bar_pace_lane` and `reset_regenerates` below do.
-- Keep identity, plan and email per provider. Never show one provider's account data on another provider's card or page.
+## Adding a provider
 
-`ProviderId` has 109 variants. A fresh install enables only Claude and Codex. Kimi K2 and CrossModel are deprecated and stay hidden unless they are already enabled.
+1. Add a `ProviderId` variant + `cli_name` / `display_name` / cookie domain / `from_cli_name` metadata as required.
+2. Implement `Provider` in `rust/src/providers/<name>/` (or module).
+3. Add the match arm in `provider_factory.rs::instantiate`.
+4. Keep provider-specific parsing and auth **inside** that module — no cross-provider branching in shared UI paths.
+5. Keep identity / plan / email **siloed** per provider in the UI.
 
-## Fetch sources
+## Fetch strategies (concept)
 
-| Source | Meaning |
-| --- | --- |
-| `auto` | The provider's own fallback order |
-| `web` | Browser cookies or a pasted cookie against the provider's web dashboard |
-| `cli` | A local CLI, PTY or RPC helper |
-| `oauth` | An OAuth flow, where the provider supports it |
+Same vocabulary as upstream, implemented in Rust:
 
-Pick one for a single CLI run with `codexbar usage --source <source>`. Most providers look for credentials in this order: the value saved in Settings, then the credential store, then environment variables. Each module sets its own order.
+| Source label | Meaning (typical) |
+|--------------|-------------------|
+| `auto` | Provider-specific fallback order |
+| `web` | Cookie / dashboard HTTP |
+| `cli` | Local CLI / PTY / RPC helpers |
+| `oauth` | OAuth-backed flows where supported |
 
-## Usage windows
+CLI: `codexbar usage --source auto|web|cli|oauth`.
 
-A provider returns its usage as rate windows (`RateWindow` in `rust/src/core/rate_window.rs`). The tray panel draws one metric row per window, with a bar, the reset time and, where it applies, a pace line.
-
-- `window_minutes` is the window length: 300 for a five-hour session, 10080 for a week, 43200 as the 30-day sentinel for a monthly window. A window with no length gets no tray pace tint and, for some rows, no pace line.
-- `reset_regenerates` makes the card say "Regenerates in ..." instead of "Resets in ...", and hides the pace line for that window. Synthetic sets it on its regenerating lanes.
-- `hidden_on_card` keeps the window for the tray icon and float bar, but the card draws no row for it. LithosAI uses it for its balance.
-- `card_title_key` on `CostSnapshot` names the cost block. ClawRouter uses "Monthly budget" when the policy has a limit and "ClawRouter spend" when it doesn't. LithosAI uses "Credits".
-
-These three fields cross to the frontend only when a provider sets them. The CLI JSON doesn't change.
-
-`Provider::automatic_metric_absent_core_window_prefix()` names extra windows that stand in when a snapshot has no core quota lane (an informational primary and no secondary, model or tertiary lane). Automatic, and Session or Weekly when their lane is missing, then show the most constrained matching window instead of the placeholder. Claude returns `claude-weekly-scoped-`, so an account with only model-scoped weekly limits shows its scoped quota (upstream #4126). Its Daily Routines window and its spend cap never stand in.
-
-Claude reads `limits[]` entry by entry for both OAuth and Web (upstream #4614). A malformed entry or a field of the wrong type does not hide its valid model-scoped siblings, a non-object entry is skipped, and a JSON Boolean is never a percentage.
-
-A successful Claude Web answer with no quota window and no spend (Claude Free returns null `five_hour` and `seven_day`) shows the informational session row `Limits not available` instead of `No active 5h session` (upstream #4687). A prepaid balance or any measured lane keeps the existing presentation.
-
-Automatic ranks its candidate windows by depletion risk (`usage_metric.rs`, upstream #4491): an exhausted window first, then a window whose current pace runs out before its reset (the soonest first), then the highest used percentage. Equal ranks keep the earlier lane. The forecast needs authoritative pace (estimates never forecast), a window with its own length and reset, and at least 3% expected use, so a fresh window doesn't win on a noisy rate. The highest-usage tray icon ranks each provider's selected metric the same way; the forecast counts only when that provider's metric is Automatic. `Provider::automatic_metric_follows_lane_order()` opts out of the ranking for ordered tiers: the first exhausted core lane wins, otherwise the first reported lane. Gemini (Pro before Flash) and Kiro (plan credits before bonus credits) return `true`.
-
-`ProviderFetchResult::with_estimated_quota()` marks quota percentages that a provider computed locally instead of reading from the provider (upstream #4423). The bridge sends `quotaEstimated: true` only for such snapshots, and the tray then puts a `~` before the percentage in the percent icon, the tooltip and the provider status label. OpenCode Go sets it when its local SQLite estimate is shown; a console usage overlay clears it.
-
-## Pace
-
-Pace compares how much of a window you have used with how much of its time has passed. The card shows it as a line such as "10% in deficit · Runs out in 9d 8h". The shell scores it into seven stages, from `far_behind` to `far_ahead` (`commands/bridge/pace.rs`).
-
-- Session and weekly windows get pace from their length and their reset time.
-- **Work days** in Settings > Menu limits weekly pace to working days. When it is set from 2 to 6, a 10080-minute window counts only Monday up to that weekday as elapsed time. Day boundaries are local midnight. Automatic, 1 and 7 use plain elapsed time.
-- The card hides the pace line at 100% used. It also hides it unless at least 3% use is expected or the quota runs out now.
-
-### Reset-window pace for monthly and billing windows
-
-Some providers refill on a billing date instead of on a fixed session or week. Those providers opt in to reset-window pace. Each one declares a `PACE_CAPABILITY` constant in its own module (`rust/src/core/pace_capability.rs` defines the type). The rule says which windows get pace and whether a 30-day sentinel becomes the real calendar month that ends at the reset, so a February cycle scores as 28 days.
-
-| Provider | Windows that get pace | Uses the calendar month |
-| --- | --- | --- |
-| Copilot | any window with a reset date | when the window has no length |
-| Cursor | any window with a length | no |
-| Kimi | exactly 10080 minutes | no |
-| Codex | a window reported as exactly 43200 minutes (`limit_window_seconds: 2592000`, seen on Free plan responses) | no, the reported 30 days are kept |
-| Grok | a window labelled weekly whose reset falls inside it | no |
-| Z.ai | the 43200-minute MCP window | yes |
-| Amp | a window with a length whose reset text starts with "renews in " | no |
-| Alibaba, Alibaba Token Plan, Command Code, Doubao, Kiro, MiMo, StepFun, Notion, Ollama, OpenCode Go | exactly 43200 minutes, or the calendar month ending at the reset | yes |
-
-Every other provider is `UNSUPPORTED` and keeps only the session and weekly pace.
-
-### Tray pace tint
-
-With **Color Pace Indicator** on (`menu_bar_color_pace`, Settings > Menu Bar), a single-provider tray icon turns green when usage is behind pace and red when it is ahead. Stacked icons keep the usage color.
-
-The tint is scored on one window:
-
-- `Provider::menu_bar_pace_lane()` can name it. Codex returns its weekly lane and Abacus its primary lane.
-- For every other provider (`None`), it is the window the icon draws for the selected metric.
-
-The window must have a length, quota left and at least 3% expected use. Copilot's windows have no length, so Copilot never gets a tint.
-
-## Devin manual authentication
-
-On Windows, Devin uses a manually pasted Bearer token; Chrome-session import is
-not available. In Devin, open Developer Tools → Network, reload **Usage &
-Limits**, then copy the `Authorization` value from a successful
-billing/quota/usage request. In Settings → Providers → Devin, paste a bare
-token, a `Bearer ...` value, or the full `Authorization: Bearer ...` line into
-the token field. Never share this token.
-
-Set **Organization** to the internal `org-...` or `org_...` ID, an organization
-slug, or a `devin.ai` organization URL. The internal ID from the
-`x-cog-org-id` header on a successful quota request is the most direct choice.
-Environment variables are `DEVIN_BEARER_TOKEN`, `DEVIN_AUTHORIZATION`, or
-`DEVIN_API_KEY` for the token, and `DEVIN_ORGANIZATION` or `DEVIN_ORG` for the
-organization.
+Auth resolution helpers in `rust/src/providers/` commonly try: explicit settings → keyring/entry → environment variables (exact order is provider-specific).
 
 ## Cookie-backed providers
 
-Providers that read a web dashboard use cookies from a browser profile, or a cookie header you paste. Choose the browser for each provider in **Settings > Providers > (provider)**, then import. A pasted header is the fallback, and the only option under WSL. [COOKIES.md](./COOKIES.md#supported-browsers) lists the supported browsers.
+Windows browser import: Chrome, Edge, Brave (DPAPI + AES-GCM), Firefox (SQLite).  
+Settings → **Providers** → provider detail → choose browser → Import.  
+Manual cookie header paste is the fallback (required under WSL for Chromium DPAPI).  
+Details: [COOKIES.md](./COOKIES.md).
 
 
 ### Venice web session
@@ -1290,6 +1226,10 @@ or an OAuth principal, so it can never read a different account's usage:
 
 ## Antigravity Gemini quota summary
 
+In this fork, Auto and Local API / agy CLI read the local language server, the
+official agy CLI, or offline local history. Remote Google OAuth quota polling is
+disabled.
+
 The Antigravity quota summary picks one Gemini row for the primary and secondary windows (upstream #4659).
 
 - The ordinary Gemini buckets win: `gemini-5h` (or a session alias such as `gemini-session`) and `gemini-weekly`. Their IDs are matched after lowercasing, with `_` read as `-` and a trailing ` limit` ignored. Display labels never decide this.
@@ -1320,112 +1260,21 @@ codexbar config enable -p cursor
 codexbar config disable -p cursor
 ```
 
-In the app, use **Settings > Providers**. The sidebar can reorder and toggle providers, and each provider page holds its credentials. See [CONFIGURATION.md](./CONFIGURATION.md#provider-list-in-the-sidebar).
+Desktop: Settings → Providers (sidebar reorder, per-provider credential UI).
 
 ## Status pages
 
-The app polls provider status pages while **Settings > General > Check provider status** (`status_checks_enabled`, on by default) is on. A full provider refresh starts a status poll for the enabled providers that have a status source. The auto-resume probe (Windows-only, 60-second exact-session watcher) does not poll status. Unforced refreshes skip a provider whose last poll started less than 30 seconds ago; forced refreshes (manual, menu open, settings toggle) always poll. One fetch times out after 10 seconds and the whole poll after 15 seconds. A failed fetch keeps the last good status.
-
-Where the status shows:
-
-- **Settings sidebar.** For a provider with a status source, a service dot replaces the fetch-status dot: green for operational, yellow for a partial outage, orange for a major outage, red for a critical issue, gray for maintenance or unknown (also before the first poll). The tooltip reads "Provider service status: ..." with the label.
-- **Tray panel.** While the selected provider has an incident, the menu shows one extra line under the provider actions: the feed's description (or the status label) and when the feed was updated.
-- **Tray icon tooltip.** Each enabled provider with an incident adds a `Provider: label` line under the tooltip title.
-
-The status source per provider is set by `status_source` in `rust/src/status/mod.rs`:
-
-| Source | Providers |
-| --- | --- |
-| Statuspage (`/api/v2/status.json`) | Claude and Claude Platform (status.claude.com), Codex and OpenAI API (status.openai.com), Copilot (githubstatus.com), Cursor, Factory, Augment, Hugging Face, ZoomMate (zoomstatus.com) |
-| Google Workspace incident feed | Gemini, Antigravity |
-
-Other providers have no status source, so they keep the fetch-status dot and never add an incident line.
-
-`codexbar usage --status` fetches the same sources from the CLI and adds them to the output. In JSON, `status.level` holds: `operational`, `degraded` (raw `minor`), `major` (raw `major` or `critical`), or `unknown` (raw `maintenance` or `unknown`). When this table and the code disagree, the code wins.
+Optional status polling (provider status pages) is available via CLI `--status` and Settings advanced toggles where wired. Mapping of Statuspage vs Google incidents is provider metadata in code — see provider modules rather than upstream-only URLs if they disagree.
 
 ## Usage & Spend
 
-The Settings pane id is `usageSpend`. The pane and the Overview read one shared spend catalog.
-
-- Codex and Claude local logs are first-class sources.
-- Routed OpenCodex usage is added to the matching Codex, OpenCode Go, Kimi or DeepSeek subscription. It doesn't appear as a separate provider.
-- xAI and OpenRouter can report exact daily USD spend from the provider when their management credentials are set.
-- Grok local sessions add tokens only. The scan covers exactly the requested number of local calendar days, including today.
-- A missing spend source stays unknown. It never shows as `$0`.
-- Totals are never converted across currencies.
-
-### Claude local cost history
-
-Claude local cost reads Claude transcript `.jsonl` files and prices assistant responses.
-
-- The default history, with `CLAUDE_CONFIG_DIR` unset or blank and no mapped token account, also reads Claude Desktop on Windows: `%APPDATA%\Claude` and the Microsoft Store package stores. It takes the project stores and Cowork (local agent mode) `audit.jsonl` files.
-- Cowork rows use the CLI transcript parser. A response present in both is counted once. `result` rows, which hold session totals, are never counted.
-- A mapped token account or a set `CLAUDE_CONFIG_DIR` leaves Claude Desktop out. Only the default history includes it.
-- Desktop discovery stops at 16,384 directory entries or 5 seconds. If it stops early, the Claude scan counts an unreadable root, so cost stays unavailable rather than showing a partial total.
-- Symbolic links are not followed during Desktop discovery.
-- Windows keeps no on-disk Claude cost cache. Each scan rereads the transcripts in the window.
+Desktop tab id: `usageSpend`. The desktop and Overview consume one shared spend catalog. Codex and Claude local logs are first-class; routed OpenCodex usage enriches the matching Codex, OpenCode Go, Kimi, or DeepSeek subscription instead of appearing as a second fake provider. xAI and OpenRouter can publish exact provider-metered daily USD spend when their management credentials are configured, while Grok local sessions contribute tokens only. Missing spend sources remain unknown rather than becoming a false `$0`. Do not invent cross-currency totals.
 
 ### AWS Bedrock monitoring
 
-AWS Bedrock uses signed Cost Explorer requests and, optionally, CloudWatch activity. It is disabled by default.
+AWS Bedrock is a Windows provider backed by signed Cost Explorer requests and optional CloudWatch activity. It is disabled by default, and monitoring requests can add charges to your AWS bill. AWS currently charges $0.01 per Cost Explorer API request; paginated monthly-spend reads can therefore use more than one billed request, while optional CloudWatch activity is billed under CloudWatch pricing.
 
-- Monitoring can add charges to your AWS bill. AWS charges $0.01 per Cost Explorer API request, and a paginated monthly-spend read can take more than one request. CloudWatch activity is billed at CloudWatch prices.
-- The shared refresh interval controls automatic polling. Manual (`0`) stops the timer, but an explicit refresh and **Refresh when the menu opens** still fetch Bedrock data. Disable Bedrock to stop its refreshes.
-- `CODEXBAR_BEDROCK_BUDGET` only changes the monthly progress shown. It doesn't cap AWS charges, stop polling or enforce a limit.
-
-Custom pricing overlays override prices only where the local spend data has matching provider and model token evidence.
-
-- An explicit zero rate means free. A rate you leave out stays unknown.
-- Usage & Spend keeps provenance and coverage visible, and keeps cost-only model rows when token coverage is partial.
-- **Copy JSON** and **Save JSON** export the same JSON contract.
-
-### OpenCode, Codex quota and local cost
-
-OpenCode can hold an OpenAI or Codex OAuth login. Win-CodexBar reuses it for **remote Codex account quota** only when the Codex provider's **External OAuth sources** setting is on.
-
-- Native Codex credentials still come first.
-- An explicit `CODEX_HOME` stays isolated.
-- External credentials are read-only.
-- Ordinary OpenCode sessions are never added to Codex token or spend totals.
-
-### OpenCode web usage: Console and legacy sessions
-
-OpenCode reads usage from `opencode.ai` cookies. Which API it uses depends on the session cookie (upstream #4131/#4139).
-
-- A `__Host-console_session` cookie means a migrated Console workspace. Win-CodexBar reads `/console/api/orgs` to find the workspace, then `/console/api/go/status` for the 5-hour and weekly quota. Every call except the workspace lookup sends the `x-org-id` header.
-- If the Go status is `null` or `{"access": null}`, Win-CodexBar shows spend only after `/console/api/orgs/current` reports `hasGoSubscription: false` and `/console/api/billing/status` reports `mode: "pay-as-you-go"`. The spend is `totalCostMicroCents / 1e8` from `/console/api/usage/summary?range=30d`. The card shows it as **Last 30 days** spend, with no limit and no percentage. A missing prepaid balance hides only the balance.
-- A subscribed workspace without quota, or an invoiceable account, is an error unless the legacy session succeeds. It never shows as pay-as-you-go spend.
-- A Console 401 means invalid credentials. Any other Console error is an API error, not an expired session.
-- A cookie with only a legacy session (`auth` or `__Host-auth`) keeps the legacy `_server` path and its monthly pay-as-you-go billing fallback.
-- When both cookies are present and the Console call fails, the legacy path is tried. If the legacy path also fails, the Console error is reported, unless the Console error was a 401.
-- OpenCode reuses the OpenCode Go Console client (`providers/opencodego/console.rs`). The monthly Go meter appears only on OpenCode Go.
-- For OpenCode Go, a manual cookie keeps the configured usage source (Auto, Web or Local) instead of forcing Web (upstream #4616). The cookie scopes only the web session. The source label shows the source that actually supplied the result, such as `web` or `local estimate`.
-
-OpenCode Go's local SQLite reader reads only records attributed to `opencode-go`: legacy assistant messages and v2 `session_message` assistant and compaction requests. A v2 request is skipped only when a legacy copy with the same id has a usable timestamp and a non-negative finite cost, so migrated requests count once and an invalid legacy copy never hides a valid v2 request. V2-only databases (no `message` table, no `auth.json`) still read. OpenAI API-platform usage is a separate provider.
-
-OpenCode Go reads server quota with the active OpenCode CLI login when no API key is configured (upstream #4771), so a signed-in CLI no longer falls back to the local estimate.
-
-- Unscoped Auto keeps this order over local history: a configured API key, then a usable browser session, then the CLI login. A successful CLI read reports `local+cli`. Without local history, Auto tries the API key, then the browser session, then the CLI login, which reports `cli`. An estimate that already carries a browser account's Zen balance never borrows the CLI login.
-- API mode (the `oauth` source) uses the configured key, else the CLI login, without importing cookies. A rejected configured key never falls back to the CLI login.
-- Selected accounts, manual cookies, workspace overrides and Web mode never use the CLI login. Cookie source Off disables browser discovery, not the CLI login.
-- OpenCode v2 keeps the login in the `credential` table of `opencode.db`. An active `opencode-go` row wins over the general `opencode` row, which counts only as an unexpired OAuth login. Two active rows for the same integration are ambiguous and fail. Once the credential table exists, a stale legacy `auth.json` is ignored, including after logout. Older installs use the `opencode-go` entry of type `api` in `auth.json`.
-- Lookup uses the first OpenCode data directory that has `opencode.db` or `auth.json`: `%USERPROFILE%\.local\share\opencode`, then `%LOCALAPPDATA%\opencode`. An absolute `XDG_DATA_HOME` replaces them with `<XDG_DATA_HOME>\opencode`. `OPENCODE_DB` names the database file or gives an absolute path; `:memory:` disables the lookup.
-- The credential is read-only and reread on every refresh. Win-CodexBar never refreshes tokens; renew an expired OAuth login through OpenCode. Read or decode failures report invalid credentials without database contents or tokens. In Auto they keep the marked local estimate.
-
-For `codexbar cost --provider opencodego` (upstream #4629), token counts follow the same rule per row. A row with missing, malformed, negative or overflowing tokens is unknown, not zero, and any window or model containing one has no exact token total. A row that records a total but omits input or output keeps that exact total, while its input and output are unknown. The text report says `unknown` for the affected totals while still reporting cost. The JSON payload uses `null` for them and adds `unknownTokenRowCount` and `byModelTokens`. Per-model token counts sum only what rows recorded. The `spendContract` per-model rows still carry those usable partial counts; the desktop Usage & Spend view is unchanged.
-
-- Token counts come from `tokens` on assistant messages and step-finish parts. A step-finish part wins over its parent message.
-- They fill the Usage & Spend token columns and per-model history. Costs are the recorded `cost` field.
-- A row with missing, malformed, negative or overflowing tokens marks that window's totals incomplete. It isn't counted as zero.
-
-Codex local cost prices **Priority (Fast)** turns at the Fast rate.
-
-- A turn is Priority when `<CODEX_HOME>/logs_2.sqlite`, Codex's trace database, has a `response.create` websocket request with `service_tier == "priority"` for that turn id.
-- The database is opened read-only and scanned incrementally, with a cursor saved in the cost cache.
-- Only turn ids, model names and timestamps are kept. Row bodies contain prompts and are never stored or logged.
-- A missing or unreadable database keeps Standard pricing. Turn evidence never crosses `CODEX_HOME` scopes.
-- Models without a Fast rate stay Standard.
-- Older cost caches rebuild once. Codex cache schema v4 records each row's turn id.
+The shared refresh interval controls automatic provider polling. `0` / Manual disables the recurring timer, but explicit refreshes and **Refresh when the menu opens** can still fetch Bedrock data. Disable Bedrock itself to stop its app refreshes.
 
 ### Archived Codex rollouts (`.jsonl.zst`)
 
@@ -1433,78 +1282,55 @@ When Codex compresses a finished rollout `X.jsonl` into `X.jsonl.zst` and remove
 
 ### Cursor app session
 
-Automatic mode first reads the signed-in Cursor app's `cursorAuth/accessToken` from `%APPDATA%\Cursor\User\globalStorage\state.vscdb` (read-only) and rebuilds the session cookie from it.
+Custom pricing overlays are exact-match overrides used only where the local spend contract has matching provider/model token evidence. Explicit zero rates mean free; omitted rate fields stay unknown. The Usage & Spend surface keeps provenance/coverage visible, preserves cost-only model rows when token coverage is partial, and can Copy JSON or save the same JSON contract through the native file picker.
 
-- Cursor 3.27 and later may store that token as a `cursor-safe-storage:v1:` envelope. CodexBar decrypts it with the DPAPI-protected key in `%APPDATA%\Cursor\Local State` (AES-256-GCM, as Chromium does on Windows). A plain JWT never reads that key.
-- An unreadable, malformed or unknown-version envelope yields no app session, and Automatic mode falls through to browser cookies.
+### OpenCode, Codex quota, and local cost boundaries
 
-### Cursor unified personal spend
-
-Cursor accounts on a unified membership with a user-level limit (`membershipType` starts with `unified_` and `limitType` is `user`) read monthly additional spend from `GET /api/dashboard/v2/usage-status?scope=user`, using the same session cookie.
-
-- A valid, available response supplies the spend, the cap (cents converted to USD) and the reset time. Separate credit consumption is not added to the spend.
-- The read has a five-second budget. If it fails, or the response is unavailable, malformed, or outside its period, the usage-summary values stay in place.
-- A valid zero stays zero. Team budgets, legacy plans and the Grok Bot allowance keep their existing paths.
-
-## API key notes
-
-### Kimi Total usage breakdown
-
-When Kimi reports the Kimi Code share of the monthly **Total usage** pool, the provider page adds a "Total usage" section with two rows: **Kimi Code** and **Other features** (the total minus the Code share, never below 0%). Both rows are details, not quota windows, because they draw on one limit.
-
-- The Code share always comes from the source that supplied Total usage: `limit_month_code` next to the Code API `limit_month_total`, or `kimiCodeUsedRatio` next to the web membership pool. A Code API Total usage never borrows the web Code share.
-- A missing, negative or malformed Code share leaves Total usage without a breakdown and keeps every quota window.
-- A share above 0% but below 1% shows as "<1% used", as upstream does, even when it would round to 1%.
-
-### OpenRouter keys
-
-- The **API key** field (or `OPENROUTER_API_KEY`) is required. It takes a regular API key or a Management API key. A Management key there also turns on account Activity from the official OpenRouter API.
-- The **Management API key** field (or `OPENROUTER_MANAGEMENT_API_KEY`) is optional. You need it only to use a different Management key for account Activity.
-- A Management key alone doesn't select an account for quota or balance. Without the main key, the provider reports the missing-key message.
+OpenCode-held OpenAI/Codex OAuth can be reused for **remote Codex account quota** only when the Codex provider's `External OAuth sources` setting is explicitly enabled. Native Codex credentials still take precedence, an explicit `CODEX_HOME` stays isolated, and external credentials remain read-only. This does **not** import ordinary OpenCode sessions into Codex token or spend totals. OpenCode Go's local SQLite reader remains scoped to its own `opencode-go` assistant records; OpenAI API-platform usage is a separate provider.
 
 ### z.ai Coding Plan quotas
 
-- z.ai Coding Plans accept both `TOKENS_LIMIT` and `CREDIT_LIMIT` rows. The shortest known Coding Plan window is the primary lane and the longest is the secondary lane. `TIME_LIMIT` is the separate MCP lane.
-- When absolute used and remaining counts exist, they set the used percentage. Otherwise the provider's percentage is used. Both are clamped to 0-100%. The tray, the provider page and the CLI all use this rule.
-- Empty or unrecognized limits never invent a 0% window. They show a "Coding Plan usage: Unavailable" row that points to the Usage Dashboard. A mixed response keeps the windows it recognizes and adds "Additional quota: Unavailable".
-- Unknown string limit types are skipped. Malformed entries and unsupported envelopes fail with Usage Dashboard guidance.
+z.ai Coding Plans accept both `TOKENS_LIMIT` and `CREDIT_LIMIT` rows. The shortest known Coding Plan window becomes primary and the longest becomes secondary; `TIME_LIMIT` is the separate MCP lane. When absolute usage/remaining counts are available they determine the used percentage, otherwise the provider percentage is used, always clamped to 0–100%. This behavior is shared by the tray, provider detail, CLI, and other Windows surfaces.
 
-### xKiro daily free tokens
+Upstream's independent **WidgetKit** provider-widget configuration has no Windows analogue in this repository. Win-CodexBar has no WidgetKit extension; provider cards and tray entries are already independent Windows/Tauri surfaces.
 
-xKiro reads `GET https://api.xkiro.com/v1/usage` with `XKIRO_API_KEY`, or the key saved in Settings, as a bearer token.
+## Upstream doc warning
 
-- Only the `free_tokens` counters are used. The primary lane is `used_today / limit_per_day` and resets at the next 00:00 UTC. A limit of `0` reads as fully used.
-- The paid `wallet` balance is never treated as headroom and isn't shown.
-- Missing counters stay missing; they don't become zero. A payload with no usable counter is reported as unrecognized.
-- An explicit `plan: null` is labelled "Pay as you go".
-- There are no token accounts.
-- The response shape follows upstream's documented example. It hasn't been checked against a live account.
+Upstream `docs/providers.md` is a large auto-strategy matrix (60+ providers) for the macOS app. Use it as **inspiration** when porting a provider. For runtime truth on Windows:
 
-### LiteLLM budgets
-
-LiteLLM reads a virtual key's own budgets from the proxy's management routes. Set the base URL and key in **Settings > Providers > LiteLLM**, or with `LITELLM_BASE_URL` and `LITELLM_API_KEY`.
-
-- A trailing `/v1` is dropped.
-- The base URL must use HTTPS unless it names `localhost`, a `.local` host, or a loopback, RFC 1918, link-local or IPv6 unique-local address. It must not embed credentials, because the key is sent as a bearer token.
-- The provider calls `GET /key/info`. Then it calls `GET /user/info?user_id=…` for a key bound to a user, or `GET /team/info?team_id=…` for a team-only key. A response whose user or team id differs from the key's is rejected.
-- The personal budget is the primary lane and the key's team budget is the secondary lane. With only one budget, it takes the primary lane under its own label. A key with no budget shows "No budget set".
-- Amounts such as `$25.00 / $100.00` are detail lines, apart from a real reset date.
-- The Automatic tray and float bar metric shows the team budget unless a budget is exhausted.
-- Spend without a budget stays visible as API spend. Budget resets give no pace.
-
-## Not ported
-
-Upstream's WidgetKit provider-widget settings have no Windows version. Win-CodexBar has no WidgetKit extension; provider cards and tray entries already work on their own.
-
-## Upstream provider docs
-
-Upstream `docs/providers.md` is a large table of fallback orders for the macOS app. Use it for ideas when you port a provider. For what Windows actually does, read:
-
-1. `rust/src/core/provider/id.rs` (`ProviderId`) and `rust/src/core/provider/spec.rs` (its spec row)
+1. `rust/src/core/provider.rs` (`ProviderId`)
 2. `rust/src/providers/<id>/`
-3. the output of `codexbar usage -p <id> -v`, or the error on the provider's Settings page
+3. `codexbar usage -p <id> -v` / desktop provider detail errors
 
-## Related docs
+## Provider-specific notes
+
+- **Antigravity** (2.x): the local language-server probe prefers the internal
+  `RetrieveUserQuotaSummary` endpoint (`response.groups[].buckets[]`, direct or
+  nested `remaining.remainingFraction`). The **Gemini Models** group maps its
+  five-hour bucket to primary (300 min) and weekly to secondary (10 080 min);
+  monthly is not available and `model_specific` is left empty on a successful
+  summary. `agy` stays tokenless; desktop matches keep the CSRF header + retry.
+  CLI detection recognizes `agy` / `agy.exe` and `antigravity-cli` /
+  `antigravity_cli` (with or without `.exe`) even when the executable path is
+  double-quoted in the Windows command line (e.g. `"C:\...\agy\bin\agy.exe"`).
+  Unsupported/non-success responses (including the IDE's known 404), parse
+  failures, a missing Gemini group, or no usable Gemini bucket fall back to the
+  legacy `GetUserStatus` / `clientModelConfigs` parse unchanged. The endpoint is
+  reverse-engineered and version-sensitive.
+
+  When the language server is not running, the desktop FloatBar shows a compact
+  localized "Start agy" overlay (`FloatBarAgyRunNeeded`) next to the Antigravity
+  icon instead of the legacy `session_label` ("Claude") identity; the full
+  not-running message stays on the pill's hover/accessibility detail. The
+  provider's legacy `session_label: "Claude"` is intentional for the Claude
+  model lane and must not be shown as the provider identity on error.
+
+  Run `./scripts/antigravity-doctor.ps1` while Antigravity or `agy` is running
+  to test process detection, local API discovery, quota summary, and fallback
+  without printing CSRF values or raw responses. The script lists detected
+  processes and probes candidate ports in parallel with Windows `curl.exe`.
+
+## Related
 
 - [ARCHITECTURE.md](./ARCHITECTURE.md)
 - [CLI.md](./CLI.md)

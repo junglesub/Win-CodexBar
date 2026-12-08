@@ -6,7 +6,7 @@ requires [WSLg](https://github.com/microsoft/wslg) (Windows 11, build 22000+).
 ## Quick Start
 
 ```bash
-git clone https://github.com/nesszer/Win-CodexBar.git
+git clone --branch personal-latest https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
 cd Win-CodexBar
 ./scripts/dev.sh
 ```

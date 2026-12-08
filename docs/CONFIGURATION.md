@@ -1,27 +1,75 @@
-# Configuration
+# Configuration (Windows)
 
-This page tells you where Win-CodexBar keeps its settings, how to change them from the Settings window or the CLI, and what each Settings pane controls. It covers the Windows port. The upstream paths `~/.config/codexbar/config.json` and `~/.codexbar/config.json` and the macOS Keychain don't apply here.
+Windows rewrite of upstream `docs/configuration.md` and `docs/cli-configuration.md`.
+Upstream default paths (`~/.config/codexbar/config.json`, `~/.codexbar/config.json`, macOS Keychain layout) are **not** the primary story here.
 
-## Change a setting
+## Location
 
-Use the Settings window for day-to-day changes. Open it from the tray menu with **Settings...**. Changes save at once.
+On Windows, config lives under the roaming app data directory:
 
-Use the CLI for scripts. It reads and writes the same files as the app:
+| Store | Typical path |
+|-------|----------------|
+| Settings | `%AppData%\Roaming\CodexBar\settings.json` |
+| Manual cookies | `%AppData%\Roaming\CodexBar\manual_cookies.json` |
+| API keys | `%AppData%\Roaming\CodexBar\api_keys.json` |
+| Token accounts | `%AppData%\Roaming\CodexBar\token-accounts.json` |
+
+Resolve at runtime:
 
 ```powershell
 codexbar config path
-codexbar config providers
+```
+
+Implementation: `dirs::config_dir()/CodexBar/...` via `Settings::settings_path()` and related helpers in `rust/src/settings/`. Reads/writes go through `secure_file` (can use Windows DPAPI protection for sensitive material).
+
+Desktop UI and CLI share these stores. Prefer the Settings window for day-to-day toggles; use `codexbar config` for scripts/CI.
+
+## What lives where (conceptual)
+
+Aligned with upstream *ideas*, mapped to this port:
+
+- **Enabled providers, theme, refresh, float bar, UI language, metrics, …** → `settings.json`
+- **Manual cookie headers** → `manual_cookies.json` (and/or settings fields depending on provider path)
+- **API keys** → `api_keys.json` / keyring helpers where used
+- **Token accounts** → `token-accounts.json`
+- **Browser auto cookies** → extracted at runtime from Chrome/Edge/Brave/Firefox profiles (see [COOKIES.md](./COOKIES.md)); not a substitute for committing secrets into git
+
+Do not commit real `settings.json` / key files into the repo.
+
+## CLI configuration commands
+
+```powershell
+codexbar config providers              # list enablement
 codexbar config providers --json --pretty
 codexbar config enable -p grok
 codexbar config disable -p cursor
 codexbar config validate
 codexbar config dump
+codexbar config path
+
+# API key via stdin (example)
+printf '%s' $env:OPENROUTER_API_KEY | codexbar config set-api-key -p openrouter --stdin
 ```
 
-To store an API key, pipe it on stdin:
+Notes:
+
+- `enable` / `disable` are **persistent** (same idea as upstream).
+- `codexbar usage -p <provider>` is a **one-shot** query override; it is not a full substitute for enable/disable.
+- If every provider is disabled, bare `usage` may print nothing useful; pass `-p` explicitly to force a provider for that run.
+
+## Settings UI tabs (desktop)
+
+Canonical tab ids (frontend + proof harness whitelist must match):
+
+`general`, `providers`, `notifications`, `menuBar`, `menu`, `usageSpend`, `advanced`, `about`
+
+Unknown ids fall back to General. Legacy ids `display` / `apiKeys` / `cookies` are **not** settings tabs (content lives under other tabs / provider detail).
+
+Proof / automation example:
 
 ```powershell
-$env:OPENROUTER_API_KEY | codexbar config set-api-key -p openrouter --stdin
+$env:CODEXBAR_PROOF_MODE = "settings:menu"
+# then launch the desktop binary
 ```
 
 - `enable` and `disable` are saved.
@@ -239,7 +287,7 @@ With **Local sessions only** on, the desktop app's agent sessions never run `tai
 
 Tailscale discovery runs only a standalone `tailscale.exe` found on `PATH`. The GUI client `tailscale-ipn.exe`, `.cmd`/`.bat` launchers, and symlinks are never executed. If no standalone CLI is found, Tailscale discovery is skipped without an error row.
 
-The float bar section is on this pane too. Every control except the first is disabled while the float bar is off.
+The float bar section is on this pane too. Personal Float Bar pills keep the 5-hour, weekly, and monthly slots, with a labeled fallback when no slot matches. Every control except the first is disabled while the float bar is off.
 
 | Key | Values | Default |
 | --- | --- | --- |
@@ -250,7 +298,8 @@ The float bar section is on this pane too. Every control except the first is dis
 | `float_bar_scale` | 75 to 200 | 100 |
 | `float_bar_show_cost` | on, off | off |
 | `float_bar_show_reset_inline` | on, off | off |
-| `float_bar_show_weekly` (Show Session and Weekly) | on, off | off |
+| `float_bar_background_color` | `#RRGGBB` | `#FFFFFF` |
+| `float_bar_background_opacity` | 0 to 100 | 8 |
 | `float_bar_dark_text` (Invert Colors) | on, off | off |
 | `float_bar_click_through` | on, off | off |
 
@@ -357,7 +406,7 @@ These keys are exported (`ALLOWED_PREFERENCES` in `rust/src/settings/preferences
 | Display | `show_pace`, `show_as_used`, `reset_time_relative`, `show_reset_when_exhausted`, `hide_personal_info`, `menu_bar_shows_highest_usage`, `menu_bar_shows_percent`, `menu_bar_icon_style`, `merged_overview_selected_providers`, `merged_overview_all_accounts`, `quota_warning_markers_visible`, `workday_tick_style`, `tray_icon_mode`, `switcher_shows_icons`, `providers_sorted_alphabetically`, `overview_layout`, `menu_bar_display_mode` |
 | Providers | `provider_order`, `enabled_providers`, `provider_metrics`, `provider_quota_warnings` |
 | Look | `theme`, `ui_language`, `ui_language_follows_system`, `window_scale_percent`, `tray_scale_percent`, `tray_panel_style`, `tray_panel_width` |
-| Float bar | `float_bar_opacity`, `float_bar_scale`, `float_bar_orientation`, `float_bar_style`, `float_bar_dark_text`, `float_bar_show_reset_inline`, `float_bar_show_cost`, `float_bar_show_weekly` |
+| Float bar | `float_bar_opacity`, `float_bar_scale`, `float_bar_orientation`, `float_bar_style`, `float_bar_dark_text`, `float_bar_show_reset_inline`, `float_bar_show_cost`, `float_bar_background_color`, `float_bar_background_opacity` |
 | Cost | `cost_reporting_period`, `cost_usage_enabled`, `spend_dashboard_period`, `spend_dashboard_hidden_source_ids`, `preferred_currency_code` |
 | Shortcuts | `switcher_shortcuts` |
 
@@ -418,117 +467,187 @@ The global shortcut that opens the tray panel is separate. It is `global_shortcu
 
 ## Claude Code accounts
 
-Open **Settings > Providers > Claude > Claude Code accounts**.
+In **Settings → Providers → Claude → Claude Code accounts**, use **Save current
+account** to retain an existing CLI login, or **Add account** to sign in to another
+Claude subscription in your browser. Adding an account leaves the current CLI
+login active. The native Claude Code executable must be installed.
 
-- **Save current account** keeps the login the CLI uses now.
-- **Add account** signs in to another Claude subscription in your browser. The current CLI login stays active. The native Claude Code executable must be installed.
-- **Switch** makes a saved account the CLI login. Close running Claude Code CLI sessions first and reopen them after. The app saves the outgoing login, with its latest refresh token, before it switches.
-- **Remove** forgets the saved copy. It doesn't log out an active CLI session.
-- **Refresh login** and **Cancel sign-in** are also on this page.
+Close running Claude Code CLI sessions, select **Switch**, then reopen the CLI.
+The tray's **Claude Code accounts** submenu provides the same actions. Win-CodexBar
+saves the outgoing login before switching, including its latest refresh token.
+**Remove** forgets the saved copy; it does not log out an active CLI session.
 
-The tray menu's **Claude Code accounts** submenu can switch accounts, add an account, save the current one and cancel a sign-in. Remove and Refresh login are only in Settings.
+Saved logins are protected with the existing Windows DPAPI storage helper under
+`%APPDATA%\CodexBar\claude-accounts\accounts.json`. Sign-in uses a temporary
+`CLAUDE_CONFIG_DIR`; successful, failed, cancelled, and timed-out attempts clean up
+that directory. Switching updates `claudeAiOauth` in the CLI credentials file and
+`oauthAccount` in the CLI configuration, preserving other settings and MCP secrets.
+An absolute `CLAUDE_CONFIG_DIR` inherited by Win-CodexBar selects a custom CLI home.
+This account feature follows the [documented Windows Claude Code credential
+file](https://code.claude.com/docs/en/authentication), `.claude\.credentials.json`.
+It does not manage macOS Keychain logins or custom keyring integrations.
+On Windows, the isolated sign-in process belongs to a job that terminates it if
+Win-CodexBar exits. Startup also removes abandoned UUID sign-in directories;
+cleanup skips links and reparse points.
 
-Saved logins are in `%APPDATA%\CodexBar\claude-accounts\accounts.json`, protected with DPAPI.
+These controls switch **Claude Code CLI**, not Claude Desktop or browser sessions.
+Usage monitoring still follows the provider's source settings and the
+**Allow reading Claude Code's credentials** toggle. API-key or OAuth-token
+environment overrides must be removed before using saved subscription logins.
+When credential reading is disabled, active-account status is unknown and every
+saved account remains switchable. The list does not open ambient credential or
+identity files. Explicitly selecting the already-current account is a no-op.
 
-- Sign-in runs with a temporary `CLAUDE_CONFIG_DIR`. The app removes that folder whether the sign-in succeeds, fails, is cancelled or times out.
-- On Windows the sign-in process belongs to a job object, so it ends if Win-CodexBar exits. At startup the app also removes abandoned sign-in folders. It skips links and reparse points.
-- Switching updates `claudeAiOauth` in the CLI credentials file and `oauthAccount` in the CLI configuration. Other settings and MCP secrets stay as they are.
-- An absolute `CLAUDE_CONFIG_DIR` that Win-CodexBar inherits selects a custom CLI home.
-- The feature uses the [Windows Claude Code credentials file](https://code.claude.com/docs/en/authentication), `.claude\.credentials.json`. It doesn't manage macOS Keychain logins or custom keyring setups.
+In **Settings → Providers → Claude → Connection → Usage Source**, select
+**CLI** to use the signed-in Claude Code CLI. The selection takes effect on
+the next usage refresh and reports errors from `/usage` directly. To
+distinguish CLI discovery from a failed probe, check
+`claude --version` and run `codexbar-cli usage -p claude --source cli --verbose`
+from the same PowerShell session.
 
-These controls switch the **Claude Code CLI** only, not Claude Desktop or a browser session.
-
-- Usage monitoring still follows the provider's source settings and **Allow reading Claude Code's credentials**.
-- Remove API-key or OAuth-token environment overrides before you use saved subscription logins.
-- With credential reading off, the active account is unknown and every saved account can be switched to.
-- The list doesn't open ambient credential or identity files.
-- Choosing the account that is already active does nothing.
+If the probe still sees Claude Code's **Quick safety check** after its trust
+preflight, it reports that workspace trust is required. Open Claude Code from
+`%LOCALAPPDATA%\CodexBar\claude-usage-probe`, verify the folder is the local
+CodexBar probe directory, and approve it only if you trust it. Run `/usage` in
+that session to verify that the plan limits appear, then exit and refresh CodexBar.
 
 ## Grok accounts
 
-Open **Settings > Providers > Grok > Grok accounts**.
+In **Settings → Providers → Grok → Grok accounts**, use **Save current
+account** to retain the existing `~/.grok/auth.json` login, or **Add account**
+to run `grok login --oauth` in an isolated `GROK_HOME`. Finish that sign-in in
+the Firefox profile (or browser) for the second SuperGrok account. Adding an
+account leaves the current CLI login active until you **Switch**.
 
-- **Save current account** keeps the login in `~/.grok/auth.json`.
-- **Add account** runs `grok login --oauth` in a separate `GROK_HOME`. Finish the sign-in in the browser profile of the second SuperGrok account. The current CLI login stays active until you choose **Switch**.
-- **Switch** saves the outgoing login, then replaces it. Restart running Grok CLI sessions afterwards.
-- **Remove** forgets the saved copy. It doesn't log out the active CLI session.
-- **Sign in again**, **Refresh usage** and **Cancel sign-in** are also on this page.
+The tray **Grok accounts** submenu provides the same actions. Win-CodexBar
+saves the outgoing login before switching. **Remove** forgets the saved copy;
+it does not log out the active CLI session. Restart running Grok CLI sessions
+after a switch.
 
-The tray menu's **Grok accounts** submenu can switch accounts, add an account, save the current one and cancel a sign-in. Remove is only in Settings.
+Saved logins are protected with the existing Windows DPAPI storage helper under
+`%APPDATA%\CodexBar\grok-accounts\accounts.json`. Sign-in uses a temporary
+`GROK_HOME`; successful, failed, cancelled, and timed-out attempts clean up
+that directory. Switching replaces only `~/.grok/auth.json` (or
+`$GROK_HOME/auth.json` when that environment variable is set). Sessions,
+skills, and other Grok home files stay in place. `XAI_API_KEY` and
+`GROK_OAUTH_TOKEN` are unset for the isolated sign-in so the browser OAuth
+flow is used.
+## Floating Bar background (settings.json)
 
-Saved logins are in `%APPDATA%\CodexBar\grok-accounts\accounts.json`, protected with DPAPI.
+The Floating Bar pill surfaces (provider pills, cost pills, and the empty
+state) are styled by two persisted keys independent of the whole-bar opacity:
 
-- Sign-in uses a temporary `GROK_HOME`, which the app removes however the sign-in ends.
-- Switching replaces only `~/.grok/auth.json`, or `$GROK_HOME/auth.json` when that variable is set. Sessions, skills and other Grok files stay in place.
-- The app unsets `XAI_API_KEY` and `GROK_OAUTH_TOKEN` for the sign-in, so the browser OAuth flow runs.
+| Key | Default | Valid range | Notes |
+|-----|---------|-------------|-------|
+| `float_bar_background_color` | `#FFFFFF` | `#RRGGBB` (six hex digits, case-insensitive) | Applies to provider pills, cost pills, and the empty state in both Floating and Taskbar styles. Invalid values normalize to `#FFFFFF`; stored normalized as uppercase. |
+| `float_bar_background_opacity` | `8` | `0..=100` (integer percent) | Fills only the pill/empty surfaces — it never changes text or provider icon opacity. |
 
-## Codex accounts
+`float_bar_opacity` remains the separate **whole-bar/window** opacity control
+(`30..=100`, default `80`) and affects the complete Floating Bar surface. The
+background opacity affects **only** the pill surfaces, so the two controls are
+independent and combine independently.
 
-Open **Settings > Providers > Codex > Codex Accounts**. It has **Add account**, **Refresh login**, **Refresh usage**, **Switch**, **Remove** and **Restart Codex Desktop**. Each account carries an **Ambient** or **Managed** badge. The accounts are in `%APPDATA%\CodexBar\codex-accounts\accounts.json`, protected with DPAPI. The tray menu's **Codex Accounts** submenu can switch accounts and add one.
+Both background keys fall back to their defaults when absent from an existing
+`settings.json` (no migration step needed), and invalid persisted/IPC values
+are normalized/clamped server-side. Reset in Settings writes both defaults
+(`#FFFFFF`, `8`) in a single patch.
 
-## Antigravity CLI path
+## Floating Bar battery display
 
-When neither the Antigravity desktop app nor a signed-in `agy` session is running, the Antigravity provider can use the `agy` CLI. Win-CodexBar looks for it in this order:
+With battery style enabled, `float_bar_battery_low_percent` switches eligible
+slots from a battery to a number when the unrounded remaining quota is at or
+below the configured percentage. The default (`-1`) disables this switch. The
+number is rounded and follows the used/remaining display setting.
 
-1. on `PATH`
-2. `%LOCALAPPDATA%\agy\bin\agy.exe`
-3. `%USERPROFILE%\.local\bin\agy.exe`
+When `float_bar_battery_full_percent` is `true` (default `false`), any
+measured battery-styled slot (5h, weekly, monthly, or cadence-less fallback)
+for any provider switches from a battery cell to the same numeric display when
+the underlying quota is exactly `100%` remaining (`0%` used). Rounded-to-100%,
+unknown, stale/cached-as-current (`quotaRefreshFailed`), and placeholder
+(`isPlaceholder`) quotas stay as battery cells.
 
-If `agy.exe` is somewhere else, set `ANTIGRAVITY_CLI_PATH` to its full path.
+The battery fill and the percentage text use the same warning colors. With the
+default usage thresholds (`70%` high, `90%` critical), amber starts at `30%`
+remaining and red starts at `10%` remaining, including both boundaries. With a
+battery cutoff of `10` and “Show remaining” enabled, exactly `10%` remaining
+shows a red `10%`.
 
-When `ANTIGRAVITY_CLI_PATH` is set, the app uses only that path.
+## Floating Bar exhausted display (settings.json)
 
-- If the variable is empty or doesn't point to a file, the app skips the CLI source and names the variable in the provider error. It doesn't search `PATH` or the install folders. This keeps a background refresh from starting another `agy` that might ask you to sign in.
-- A running desktop app still answers first, and offline conversation history still shows when it exists.
-- Unset the variable to go back to automatic discovery.
+When `float_bar_hide_percent_when_exhausted` is `true` (default `false`), an
+exhausted Float Bar slot (`isExhausted` with a parseable future `resetsAt`)
+shows only the detailed two-unit remaining time instead of the percentage:
 
-Each `agy` process that Win-CodexBar starts (the version check, the usage report and the short-lived managed session) gets `AGY_CLI_DISABLE_AUTO_UPDATE=true`, even if your environment sets it to `false`. Passive refreshes then don't start agy's background updater. Your own `agy` sessions and agy's saved settings are not changed. agy ignores `1`, so the value must be lowercase `true`.
+| Before | After |
+|--------|-------|
+| `100% 4d` | `4d 12h` |
+| `100% 3h` | `3h 12m` |
 
-Other providers keep their own override rules.
+5h / weekly / monthly slots share the rule. Without a usable future reset the
+percentage is kept so the slot never goes blank. The tooltip still shows the
+full `100% used` percentage and localized reset text. Independent of
+`float_bar_show_reset_inline` (the existing single-unit `100% 4d` inline mode).
+
+When `float_bar_exhausted_clock_time` is also `true` (default `false`), the
+hidden time renders as a local absolute clock instead of the countdown:
+
+| Local day of reset | Display |
+|--------------------|---------|
+| same calendar day  | `HH:MM` (e.g. `17:30`) |
+| any other day      | `M/D HH:MM` (e.g. `9/22 21:00`) |
+
+Times are zero-padded 24-hour local clock values. The toggle is disabled in
+Settings until `float_bar_hide_percent_when_exhausted` is on.
+
+When `float_bar_exhausted_weekday_time` is also `true` (default `false`), a
+reset that falls within the coming week (tomorrow..=+6 local calendar days)
+renders its weekday abbreviation instead of the date:
+
+| Reset date | Display |
+|------------|---------|
+| today          | `HH:MM` (unchanged) |
+| within 7 days  | `Mon 21:00`, `Tue 21:00`, … |
+| +7 days or more | `M/D HH:MM` (unchanged) |
+
+The window is capped so each weekday appears at most once — a reset exactly
+one week out (same weekday) or later keeps the `M/D` date. This option has no
+effect unless `float_bar_exhausted_clock_time` is on.
+
 
 ## Source mode
 
-The CLI `--source` values are `auto`, `web`, `cli` and `oauth` (see `codexbar usage --help`). Which ones a provider supports is defined by its module in `rust/src/providers/`. Upstream also documents `api`; don't copy upstream tables.
+CLI `--source` values on this port (see `codexbar usage --help`): `auto`, `web`, `cli`, `oauth`.
+
+Upstream also documents `api` extensively; treat per-provider support as defined by **this** codebase’s provider modules and help text, not by copying upstream tables blindly.
 
 ## Hooks
 
-Hooks run a local program when something happens to a provider's usage. Edit them in **Settings > Hooks** or with `codexbar hooks` (see [CLI.md](./CLI.md#run-hooks)).
+The shared `hooks.json` rules can match `usage_updated` in addition to the
+quota and provider-status events. The desktop refresh path emits it after a
+successful, current provider publication; `codexbar hooks watch` emits it after
+`provider.fetch_usage` succeeds without publishing a provider snapshot. Its
+payload can include primary and secondary usage fractions, window durations,
+and reset timestamps. A failed or superseded refresh does not produce a
+successful-update event.
 
-- **Enable hooks** is on only when both `hooks_enabled` in `settings.json` and `enabled` in `hooks.json` are true. The pane shows a note when only one is on. The switch writes both.
-- Each rule has an on switch, an event, a provider (or **Any provider**), an executable, arguments and a timeout. `quota_low` rules also have a threshold in percent.
-- **+ Add rule** adds an enabled `quota_reached` rule with a 10-second timeout. Edits save at once. Text fields save when you leave them.
-- If `hooks.json` can't be read, the editor locks and the app never overwrites the file.
+Repeated `usage_updated` events are limited to one per provider account per ten
+minutes in memory. The account discriminator used for that private limit is
+never serialized or passed to the hook process. Configure trusted local
+executables only; never point hooks at untrusted paths.
 
-`hooks.json` is plain JSON in `%APPDATA%\CodexBar`, written atomically:
+## Start at login (Windows)
 
-| Field | Meaning |
-| --- | --- |
-| `enabled` | Master switch, default false |
-| `events` | The list of rules |
-| rule `enabled`, `event` or `events`, `provider`, `threshold` | When the rule fires. `threshold` is a fraction from 0 to 1. |
-| rule `executable` | Absolute path to the program |
-| rule `arguments` | Argument list |
-| rule `timeoutSecs` | 1 to 300, default 10 |
-
-Limits: 32 rules, 32 arguments per rule and a 4096-byte payload.
-
-The events are `quota_low`, `quota_reached`, `quota_reset`, `usage_updated`, `provider_unavailable`, `provider_recovered` and `refresh_failed`.
-
-- `usage_updated`, `provider_unavailable` and `refresh_failed` fire at most once per provider account every 600 seconds. The account key used for that limit is kept in memory and never passed to the hook.
-- The desktop app sends `usage_updated` after a successful, current refresh. `codexbar hooks watch` sends it after `fetch_usage` succeeds. A failed or replaced refresh sends nothing.
-- The `usage_updated` payload can include the primary and secondary usage fractions, the window lengths and the reset times.
-
-Point hooks only at programs you trust.
+Desktop start-at-login uses `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` value `CodexBar` pointing at the desktop executable (managed via settings). CLI also has `codexbar autostart` for boot integration helpers.
 
 ## Security
 
-- Don't log cookies, tokens or API keys. Use `tracing` and the redaction helpers.
-- Treat pasted cookies and API keys like passwords.
-- `codexbar serve` on a non-loopback address without TLS sends bearer tokens in clear text. It needs a dashboard token and `--allow-plain-http`. See [CLI.md](./CLI.md#serve-the-local-dashboard).
+- Do not log cookies, tokens, or API keys (`tracing` only, redacted helpers).
+- Manual cookie paste and API keys are secrets — handle like passwords.
+- `codexbar serve` on non-loopback without TLS sends bearer tokens in cleartext; require intentional flags/env (see [CLI.md](./CLI.md)).
 
-## Related docs
+## Related
 
 - [CLI.md](./CLI.md)
 - [COOKIES.md](./COOKIES.md)
 - [PROVIDERS.md](./PROVIDERS.md)
-- [AGENTS.md](../AGENTS.md)
+- Root [AGENTS.md](../AGENTS.md)

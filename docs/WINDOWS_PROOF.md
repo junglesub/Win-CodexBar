@@ -352,3 +352,15 @@ Screenshots from this build are labelled **"Chromium (Linux), mocked IPC"**
 (or the browser actually used). They support layout, copy, rendered data, and
 provider-siloing review; they do not replace the CUA proof for tray, theme,
 float-bar, DWM, or WebView2 behaviour (see AGENTS.md).
+
+## This fork
+
+`scripts/windows-release-build.ps1` builds and smoke-tests only; pushes to
+`personal` publish its four assets through
+`.github/workflows/personal-release.yml` (see `docs/release/ci-cd.md`).
+
+In a release build, also check the update flow: About and the tray
+**Check for Updates** finish without error, and when `personal-latest` points
+to a different commit, the tray/pop-out banner appears and the installer
+download requires a valid SHA-256 digest. Local development builds without an
+embedded commit SHA skip the network check.

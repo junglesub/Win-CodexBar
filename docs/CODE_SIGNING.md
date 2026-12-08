@@ -11,10 +11,11 @@ Windows release signing.
 
 ## Project identity
 
-- Project: Win-CodexBar
-- Source: https://github.com/nesszer/Win-CodexBar
-- Releases: https://github.com/nesszer/Win-CodexBar/releases
-- License: MIT
+- **Project name:** Win-CodexBar
+- **Homepage:** https://junglesub.github.io/Win-CodexBar-patched/
+- **Source code:** https://github.com/junglesub/Win-CodexBar-patched
+- **Releases:** https://github.com/junglesub/Win-CodexBar-patched/releases
+- **License:** MIT
 
 ## Build and signing system
 
@@ -38,16 +39,10 @@ A maintainer publishes the draft after review.
 The manual SignPath Test workflow uses test-signing and retains its verified
 bundle as a workflow artifact. It never publishes a release.
 
-## Roles
-
-| Role | Responsibility |
-|---|---|
-| Author | Finesssee |
-| Reviewer | Finesssee |
-| Approver | Finesssee (@Finesssee) |
-
-Each production signing request requires the configured manual approval.
-Unsigned fallback is disabled.
+- CI runs on GitHub Actions (`.github/workflows/pr-check.yml`).
+- The Windows release pipeline is driven by `scripts/windows-release-build.ps1`, which builds the Tauri release binary plus the console CLI and packages them with Inno Setup into the installer (`CodexBar-<version>-Setup.exe`) and portable build, writing SHA-256 sidecar files for every artifact.
+- Release artifacts are published to [GitHub Releases](https://github.com/junglesub/Win-CodexBar-patched/releases).
+- **Not yet wired:** release signing will be submitted to SignPath from this pipeline once SignPath onboarding completes; each release-signing request is approved manually by the approver listed above before signed binaries are published.
 
 ## Privacy
 

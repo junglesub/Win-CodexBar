@@ -1,9 +1,7 @@
 # ADR 0004: GitHub Actions release and CircleCI validation boundary
 
-Date: 2026-09-16
-Status: Accepted. This version replaces the release part of the first ADR 0004
-(dated 2026-08-14, #285), which put tag releases on CircleCI. That first version
-superseded the local-release decision in ADR 0001.
+Date: 2026-08-14
+Status: Superseded for the personal fork by `.github/workflows/personal-release.yml` on 2026-08-18
 
 ## Context
 

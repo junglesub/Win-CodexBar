@@ -161,7 +161,10 @@ To check release assets:
 .\scripts\release-doctor.ps1 -Version X.Y.Z
 ```
 
-`release-doctor.ps1` also takes `-AssetsDir` and `-SkipGitHub`.
+`windows-release-build.ps1` only builds and smoke-tests; it has no upload
+switch. Pushes to `personal` run `.github/workflows/personal-release.yml`,
+which calls this builder and replaces the `personal-latest` prerelease after
+all four assets exist. See `docs/release/ci-cd.md`.
 
 To test an installer on its own:
 
@@ -223,7 +226,7 @@ Win-CodexBar/
 | [COOKIES.md](./COOKIES.md) | Browser cookie import |
 | [WSL.md](./WSL.md) | WSL limits |
 | [WINDOWS_PROOF.md](./WINDOWS_PROOF.md) | Proving UI changes on Windows |
-| [release/ci-cd.md](./release/ci-cd.md) | Hosted PR check and the release workflow |
+| [release/ci-cd.md](./release/ci-cd.md) | This fork's hosted check and `personal-latest` release |
 | [../AGENTS.md](../AGENTS.md) | Rules for agents and contributors |
 
 The upstream macOS docs (`steipete/CodexBar`) are read-only reference. Don't copy Swift, Keychain or Sparkle steps here without rewriting them for Windows.
