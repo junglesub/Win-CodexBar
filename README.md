@@ -87,10 +87,11 @@ cargo test -p codexbar-desktop-tauri
 cd apps/desktop-tauri && pnpm install --frozen-lockfile && pnpm exec tsc --noEmit && pnpm exec vitest run
 ```
 
-Three tests fail on Linux on plain upstream too and are not fork problems:
+Four tests fail on Linux on plain upstream too and are not fork problems:
 `quota_requests_carry_bearer_and_hub_user_agent`,
 `failed_switch_does_not_leave_the_target_isolated`,
-`chosen_directories_must_be_absolute_single_line_paths`.
+`chosen_directories_must_be_absolute_single_line_paths` (codexbar) and
+`matches_exe_file_name_across_install_dirs` (desktop-tauri).
 
 Windows-only checks (the 0002 test, CUA proof for UI patches, the installer)
 need a Windows run.
