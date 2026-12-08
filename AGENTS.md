@@ -176,6 +176,7 @@ Then follow post-install instructions (permissions / accessibility as prompted).
 - Hosted PR check exists in `.github/workflows/pr-check.yml` for PRs targeting `personal`; still run and report the relevant local checks.
 - UI / tray / settings / float-bar / visual PRs: **CUA Driver proof is the default** ([trycua/cua](https://github.com/trycua/cua)) after a **fresh local rebuild** — see [UI validation with CUA](#ui-validation-with-cua-trycuacua). If CUA cannot be used, explain why and attach equivalent manual proof (PR template checkboxes).
 - Before non-trivial merge: thermo-nuclear structure review when the project process requires it.
+- **Upstream syncs into `personal`:** follow `UPSTREAM_SYNC_RESOLUTION_PROMPT.md` and its Done criteria. Land them only through the `sync/upstream` PR with `pr-check.yml` green; never merge upstream locally and push to `personal`.
 
 
 ## Release & Winget Notes

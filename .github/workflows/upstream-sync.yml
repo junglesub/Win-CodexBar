@@ -93,51 +93,20 @@ jobs:
           OVERLAP_FILES: ${{ steps.sync_main.outputs.overlap_files }}
         shell: bash
         run: |
-          if [ -n "$OVERLAP_FILES" ]; then
-            OVERLAP_SECTION="$(cat <<EOF
-
-          ### Developer decision required
-
-          Both \`personal\` and \`main\` changed these paths since their merge base.
-          Review each path for product-level duplication even if Git reports no
-          textual conflict. Preserve the personal behavior documented in
-          \`docs/personal/commits-after-main.md\` unless a developer explicitly
-          chooses the main behavior.
-
-          \`\`\`
-          $OVERLAP_FILES
-          \`\`\`
-          EOF
-          )"
-          else
-            OVERLAP_SECTION="No paths were changed by both branches."
+          # The PR body lives in .github/upstream-sync-pr.md on personal. The
+          # working tree is on main by now, so read the template from personal.
+          git show origin/personal:.github/upstream-sync-pr.md > "$RUNNER_TEMP/upstream-sync-pr.template.md"
+          if [ -z "$OVERLAP_FILES" ]; then
+            OVERLAP_FILES="(none)"
           fi
-
-          cat > "$RUNNER_TEMP/upstream-sync-pr.md" <<EOF
-          Automated upstream synchronization.
-
-          Fork main before sync:
-          \`$OLD_SHA\`
-
-          Upstream main:
-          \`$NEW_SHA\`
-
-          This PR merges \`main\` into \`personal\` with normal Git ancestry.
-          Do not squash or rebase this PR. GitHub merge conflicts and final merge
-          approval are intentionally manual.
-          $OVERLAP_SECTION
-
-          ### Local conflict resolution
-
-          \`\`\`bash
-          git fetch origin
-          git checkout -B sync/upstream origin/sync/upstream
-          git merge origin/personal
-
-          # Resolve conflicts, verify, commit, and push.
-          git push origin sync/upstream
-          \`\`\`
-          EOF
+          export OLD_SHA NEW_SHA OVERLAP_FILES
+          python3 - "$RUNNER_TEMP/upstream-sync-pr.template.md" "$RUNNER_TEMP/upstream-sync-pr.md" <<'PY'
+          import os, sys
+          body = open(sys.argv[1], encoding="utf-8").read()
+          for key in ("OLD_SHA", "NEW_SHA", "OVERLAP_FILES"):
+              body = body.replace("{{" + key + "}}", os.environ[key])
+          open(sys.argv[2], "w", encoding="utf-8").write(body)
+          PY
 
       - name: Find existing sync PR
         id: pr

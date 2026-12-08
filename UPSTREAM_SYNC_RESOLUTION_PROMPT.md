@@ -2,6 +2,26 @@
 
 Resolve the open upstream sync PR for `junglesub/Win-CodexBar`.
 
+## Done criteria (read first)
+
+The sync is not done, and must not be reported as done, until all of these hold.
+A check that cannot run counts as failed.
+
+1. It lands through the `sync/upstream` PR with `pr-check.yml` green. Never merge
+   upstream locally and push to `personal`.
+2. `cargo clippy --workspace --all-targets -- -D warnings` and
+   `cargo test --workspace` pass (no test target fails to compile).
+3. Generated bindings are regenerated from the merged Rust, show no diff
+   (`scripts/local-check.ps1`), and `pnpm exec tsc --noEmit` passes.
+4. Snapshot and wire-fixture tests pass; snapshots change only for recorded
+   Personal rules.
+5. Personal UI in any tab upstream restyled matches the new pattern, with a
+   screenshot.
+6. The sync record in `docs/personal/commits-after-main.md` cites the command or
+   test behind each claim.
+
+Details: **Post-merge consistency gates** in `docs/personal/commits-after-main.md`.
+
 ## Goal
 
 - Preserve the product values, behavior, and intentional deletions of `personal` by default.
@@ -12,7 +32,7 @@ Resolve the open upstream sync PR for `junglesub/Win-CodexBar`.
 
 ## Preparation
 
-1. Read the root `AGENTS.md` and `docs/personal/commits-after-main.md`, especially the collision map and suggested merge checklist.
+1. Read the root `AGENTS.md` and `docs/personal/commits-after-main.md`, especially the concept snapshot, collision map, and post-merge consistency gates. Older records are in `docs/personal/sync-history.md`; read them only for background.
 2. Run `git fetch --prune junglesub`.
 3. Record the current SHAs of `junglesub/personal`, `junglesub/main`, and `junglesub/sync/upstream`. Read back the open PR from the exact `junglesub/Win-CodexBar` repository (use `gh` when available or the read-only GitHub REST API otherwise). If it does not target `personal` from `sync/upstream`, stop and report it.
 4. Start a normal merge:
@@ -75,6 +95,8 @@ git diff --check
 git diff --name-only --diff-filter=U
 git ls-files -u
 ```
+
+Pass every item in **Done criteria** above.
 
 Run focused tests for the changed areas. Do not build the application unless the user explicitly requests it. Do not add dependencies.
 

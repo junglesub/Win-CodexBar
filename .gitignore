@@ -75,6 +75,7 @@ nul
 !/docs/personal/
 /docs/personal/*
 !/docs/personal/commits-after-main.md
+!/docs/personal/sync-history.md
 /scripts/*
 !/scripts/win-config-tools/
 /scripts/win-config-tools/**/__pycache__/
