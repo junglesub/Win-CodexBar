@@ -15,9 +15,12 @@ Current upstream base: see `fork/upstream-base`.
 | `fork/upstream-base` | The upstream commit the patches were last applied and tested on. |
 | `fork/delete-paths.txt` | Upstream paths the fork removes (git pathspecs; globs also catch new files of the same kind). |
 | `overlay/` | Fork-only files copied in: personal workflows, installer, `docs/personal/`, design specs. |
-| `scripts/apply-fork.sh` | Applies the patches with `git am -3 --keep-cr`, then the deletions and overlay. |
-| `tools/` | How the 01NN/9NNN patches were cut from `personal` (`split_delta.py`, `build_stack.sh`, commit messages). |
-| `drafts/fork-build.yml` | Draft CI workflow; inactive while it sits outside `.github/workflows/`. |
+| `scripts/apply-fork.sh` | Applies the patches with `git am -3 --keep-cr`, then the deletions and overlay. Skips patches upstream already has. |
+| `scripts/export-patches.sh` | Writes the commits of a built tree back over `patches/`. |
+| `scripts/bump-upstream.sh` | Moves the stack to a newer upstream commit (what the bump workflow runs). |
+| `.github/workflows/` | `upstream-bump.yml` (daily bump PR), `fork-check.yml` (PR tests), `fork-release.yml` (build and publish `personal-latest`). |
+| `docs/branches-and-releases.md` | Branches, the bump PR, resolving conflicts, editing patches, releases, settings, renaming. **Start here.** |
+| `tools/` | How the 01NN/9NNN patches were first cut from `personal` (`split_delta.py`, `build_stack.sh`, commit messages). |
 | `docs/pilot-report-2026-12-08.md` | Why this layout was chosen and what the first sync found. |
 
 ## Patches
@@ -51,31 +54,12 @@ scripts/apply-fork.sh /tmp/fork-tree
 The result is one commit per patch plus a last commit with the deletions and
 overlay files.
 
-## Sync with a new upstream
+## Sync with upstream, change a patch, release
 
-1. Build the tree on the new `upstream/main` as above.
-2. On a conflict the script stops with `git am` in progress. Resolve it in
-   that worktree, `git add` the files, and run
-   `scripts/apply-fork.sh /tmp/fork-tree --continue`.
-3. Export every patch that changed back over its file:
-   ```bash
-   git -C /tmp/fork-tree format-patch -1 --zero-commit --no-signature --stdout <commit> > patches/<name>.patch
-   ```
-4. If upstream merged a 00NN PR, delete that patch (`git am` reports it as
-   empty or already applied).
-5. Test the tree, write the new commit into `fork/upstream-base`, and commit
-   the patch changes here.
-
-Resolution rules:
-
-- A patch that deletes or rewrites upstream code means the fork chose that.
-  When upstream changed the same code, keep the patch's intent on the new
-  upstream code; do not keep both sides.
-- When upstream deleted code the patch only touched (tests it called
-  low-value, renamed URLs), follow upstream.
-- Docs: take upstream's text and re-add only the fork's lines. Fork-only
-  notes go in a "This fork" section so they do not interleave with upstream
-  paragraphs.
+See [`docs/branches-and-releases.md`](docs/branches-and-releases.md). In short:
+a daily workflow keeps one "Bump upstream" pull request open; merging it (or
+any change to `patches/`, `overlay/` or `fork/`) builds the fork on Windows
+and publishes `personal-latest`, which installed apps update from.
 
 ## Tests
 

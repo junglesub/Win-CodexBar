@@ -1,0 +1,166 @@
+# Branches, upstream bumps and releases
+
+How this fork is kept, day to day. The README says what the files are; this
+page says what to do.
+
+## Branches
+
+| Branch | What it is | Who changes it |
+| --- | --- | --- |
+| `main` | The default branch. Patches, overlay, scripts, workflows and these docs. No upstream code. | Pull requests only |
+| `bot/upstream-bump` | The open upstream bump. Rewritten by the bot on every run. | The bot; a person only to resolve a conflict |
+| `fix/<topic>`, `feat/<topic>` | One upstream pull request each, started from upstream `main`. Its commit is `patches/00NN-<topic>.patch`. | You, while the upstream PR is open |
+| `patch/<topic>` | A change to `main` itself: a new or edited fork patch, overlay file or doc. | You, until it is merged |
+
+Tags:
+
+| Tag | What it points at |
+| --- | --- |
+| `personal-latest` | The commit of the build that installed apps update to. Moves on each release. |
+| `fork-build/<upstream>-<main>` | Every fork tree that was built, so each release's full source stays reachable. |
+| `archive/*` | Branches of the old merge flow, kept for history. |
+
+Retired branches: `personal` stays as it is (frozen, never merged into again)
+because existing one-line installs fetch `scripts/install-personal.ps1` from
+it. `sync/*` and the old upstream mirror `main` are gone; upstream is always
+fetched straight from `nesszer/Win-CodexBar`.
+
+## Upstream bump (automatic)
+
+`.github/workflows/upstream-bump.yml` runs every day (and on dispatch). When
+upstream `main` moved past `fork/upstream-base`, it runs
+`scripts/bump-upstream.sh` and keeps one pull request open from
+`bot/upstream-bump`, like a release-please release PR:
+
+- Every patch applied: the PR refreshes `patches/` (offsets and context
+  only, unless a patch had to change), deletes patches that upstream now
+  contains (a `00NN` PR was merged), and moves `fork/upstream-base`. Its
+  description lists the upstream range, the patches that changed and the new
+  upstream changelog entries.
+- A patch conflicts: the PR is titled "(conflict)", changes nothing yet and
+  names the patch and the files. Resolve it as below.
+
+While the PR is open, later runs replace it with the newer upstream. A run
+never overwrites the branch once someone else pushed to it.
+
+`fork-check.yml` runs on the PR: the patches must apply, and the fork tree
+must pass the Linux Rust tests, the bindings check, `tsc` and `vitest`.
+Merging the PR releases (below).
+
+### Resolve a conflict
+
+```bash
+git fetch https://github.com/nesszer/Win-CodexBar main
+git switch bot/upstream-bump      # or a patch/<topic> branch from main
+scripts/bump-upstream.sh FETCH_HEAD /tmp/fork-tree /tmp/body.md   # stops at the conflict
+# fix the conflicted files in /tmp/fork-tree, then
+git -C /tmp/fork-tree add <files>
+scripts/apply-fork.sh /tmp/fork-tree --continue   # repeat for each conflict
+scripts/export-patches.sh /tmp/fork-tree
+git rev-parse FETCH_HEAD > fork/upstream-base
+git commit -am "Bump upstream to $(git rev-parse --short FETCH_HEAD)" && git push
+```
+
+Rules for the fix:
+
+- A patch that deletes or rewrites upstream code means the fork chose that.
+  Re-apply that intent on upstream's new code; do not keep both sides.
+- Upstream deleted or moved something the patch only touched (a test it
+  called low-value, a renamed script): follow upstream and drop that part of
+  the patch.
+- A file the fork replaces whole (for example `CONTEXT.md` in 9002): take the
+  patch side.
+- Docs: upstream's text plus the fork's own lines; fork-only notes live in a
+  "This fork" section.
+- When the resolution leaves the patch empty, `--continue` drops it; delete
+  the patch file (export does it).
+
+## Send a change upstream (`00NN`)
+
+```bash
+git fetch https://github.com/nesszer/Win-CodexBar main
+git switch -c fix/<topic> FETCH_HEAD
+# change, test, commit (one behavior, short imperative message)
+git push -u origin fix/<topic>       # open the PR against nesszer/Win-CodexBar
+git -c core.abbrev=12 format-patch -1 --zero-commit --no-signature --stdout > ../00NN-<topic>.patch
+```
+
+Add the file to `patches/` on a `patch/<topic>` branch from `main` and merge
+it, so the fork ships the change before upstream does. When review changes
+the PR, export again over the file. When upstream merges it, the next bump
+deletes the patch; delete the branch then.
+
+## Change a fork patch (`01NN`, `9NNN`)
+
+Work in a built tree, where each patch is one commit:
+
+```bash
+git switch -c patch/<topic> main
+git fetch https://github.com/nesszer/Win-CodexBar "$(cat fork/upstream-base)"
+git worktree add --detach /tmp/fork-tree "$(cat fork/upstream-base)"
+scripts/apply-fork.sh /tmp/fork-tree
+cd /tmp/fork-tree
+git reset --hard HEAD~1             # drop the overlay commit while editing
+# edit, then fold the change into the patch's commit:
+git commit -a --fixup <commit of that patch>
+GIT_SEQUENCE_EDITOR=: git rebase -i --autosquash "$(cat "$(git rev-parse --git-path fork-base)")"
+cd - && scripts/export-patches.sh /tmp/fork-tree
+git commit -am "<what changed>" && git push -u origin patch/<topic>
+```
+
+A new patch: add a commit in the tree, export it with `format-patch` as
+`patches/<NNNN>-<topic>.patch` (the number sets its place in the order), and
+rebuild the tree to check it.
+
+Files that exist only in the fork and that upstream never touches (installer
+script, personal docs) belong in `overlay/` instead of a patch.
+
+## Releases
+
+`.github/workflows/fork-release.yml` runs when `patches/`, `overlay/`,
+`fork/` or `scripts/apply-fork.sh` change on `main` (a merged bump or patch
+PR), or on dispatch.
+
+1. It builds the fork tree and pushes it as tag `fork-build/<upstream>-<main>`.
+2. It compiles that commit on Windows with `CODEXBAR_BUILD_SHA` set to it.
+3. It uploads the installer and portable app to the `personal-latest`
+   release, then moves the `personal-latest` tag to the tree commit.
+
+Installed apps compare the SHA compiled into them with the commit
+`personal-latest` points at (`rust/src/updater.rs`, patch 9001). Any
+difference offers the update, so the tag must only move after the matching
+assets are up, and the app must carry the tree commit, not the `main` commit.
+The workflow does both. The app version stays upstream's (`0.70.0` today);
+that is how personal builds always worked.
+
+Publishing needs the repository variable `FORK_RELEASE_ENABLED=true`. Without
+it, and when dispatched with `publish` off, the build is kept as the workflow
+artifact `fork-release-assets` (14 days) to install and test by hand.
+Dispatching on a PR branch builds that branch's tree the same way.
+
+## One-time GitHub settings
+
+- Default branch: `main`.
+- Actions secrets and variables (already used by the old sync workflow):
+  `APP_CLIENT_ID` (variable) and `APP_PRIVATE_KEY` (secret) of the GitHub
+  App. The App needs Contents, Pull requests and Workflows write access: the
+  release pushes fork trees that contain upstream's workflow files.
+- After testing an artifact build: variable `FORK_RELEASE_ENABLED` = `true`.
+- Disable the old workflows that still sit on `personal` if they are listed:
+  "Sync upstream" (already disabled), "Personal release", "PR check",
+  "Release", "SignPath Test".
+- Branch protection on `main`, if wanted: require "Fork check".
+
+## Renaming the repository
+
+GitHub redirects the old name for git, the REST API and release downloads,
+so apps installed before a rename keep updating: the updater's HTTP client
+follows redirects. Keep these in mind:
+
+- Never create a new repository with the old name; that ends the redirects.
+- GitHub Pages does not redirect: `junglesub.github.io/<old name>/` stops
+  working. The About tab, installer help link and README link to it.
+- New builds should use the new name. After renaming on GitHub, replace the
+  old name in `patches/` and `overlay/` (updater repo, URLs, installer
+  metadata, tests) in one `patch/rename-repo` PR; the next release carries it.
+- Update the install one-liner in the README and on the Pages site.
