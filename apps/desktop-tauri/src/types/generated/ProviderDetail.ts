@@ -58,11 +58,23 @@ primaryMetricLabel: string | null, extraRateWindows: Array<NamedRateWindowSnapsh
 /**
  * Plan renewal / expiry dates for the Settings usage preview.
  */
-subscription: SubscriptionMetadataSnapshot | null, cost: CostSnapshotBridge | null, pace: PaceSnapshot | null, 
+subscription: SubscriptionMetadataSnapshot | null, 
+/**
+ * Personal-only: lane labels backing the per-lane pace section.
+ */
+sessionLabel: string | null, weeklyLabel: string | null, tertiaryLabel: string | null, cost: CostSnapshotBridge | null, pace: PaceSnapshot | null, 
 /**
  * Per-day OpenAI Admin API history for the Settings daily usage chart.
  */
-openAiApiUsage?: OpenAiApiUsageSnapshot, lastError: string | null, 
+openAiApiUsage?: OpenAiApiUsageSnapshot, 
+/**
+ * Personal-only: per-lane pace for the weekly lane.
+ */
+secondaryPace: PaceSnapshot | null, 
+/**
+ * Personal-only: per-lane pace for the monthly lane.
+ */
+tertiaryPace: PaceSnapshot | null, lastError: string | null, 
 /**
  * Backend-classified availability state for the latest refresh.
  */
