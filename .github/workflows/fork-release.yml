@@ -1,0 +1,228 @@
+# Builds the fork tree from main and publishes it as the rolling
+# personal-latest release that installed apps update from.
+#
+# The updater contract (rust/src/updater.rs, patch 9001): an app is up to date
+# when the commit SHA compiled into it (CODEXBAR_BUILD_SHA) equals the commit
+# the personal-latest tag points at. So this workflow
+#   1. builds the fork tree commit and pushes it as tag fork-build/<id>, so the
+#      commit exists in this repository,
+#   2. compiles that exact commit with CODEXBAR_BUILD_SHA set to it, and
+#   3. moves personal-latest to that commit after the assets are uploaded.
+#
+# Publishing is off until the repository variable FORK_RELEASE_ENABLED is
+# "true". Until then (and when dispatched with publish off) the installer is
+# only kept as a workflow artifact, so it can be tested first.
+name: Fork release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "patches/**"
+      - "overlay/**"
+      - "fork/**"
+      - "scripts/apply-fork.sh"
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish to personal-latest (needs FORK_RELEASE_ENABLED=true and a run from main)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/nesszer/Win-CodexBar.git
+  RELEASE_TAG: personal-latest
+
+jobs:
+  tree:
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.tree.outputs.sha }}
+      tag: ${{ steps.tree.outputs.tag }}
+      base: ${{ steps.tree.outputs.base }}
+    steps:
+      # Pushing the tree commit needs a token that may write commits touching
+      # .github/workflows (the tree contains upstream's workflow files).
+      - name: Generate GitHub App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+          fetch-depth: 0
+          token: ${{ steps.token.outputs.token }}
+
+      - name: Build the fork tree and push it as a tag
+        id: tree
+        run: |
+          base=$(cat fork/fork/upstream-base)
+          git -C fork fetch --no-tags "$UPSTREAM_URL" "$base"
+          git -C fork worktree add --detach "$GITHUB_WORKSPACE/tree" "$base"
+          fork/scripts/apply-fork.sh "$GITHUB_WORKSPACE/tree"
+          sha=$(git -C tree rev-parse HEAD)
+          tag="fork-build/${base:0:7}-${GITHUB_SHA:0:7}"
+          git -C fork push origin "$sha:refs/tags/$tag"
+          {
+            echo "sha=$sha"
+            echo "tag=$tag"
+            echo "base=$base"
+          } >> "$GITHUB_OUTPUT"
+          echo "Fork tree $sha (upstream ${base:0:7}, main ${GITHUB_SHA:0:7}) pushed as $tag" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: tree
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      CARGO_BUILD_TARGET: x86_64-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.tree.outputs.sha }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/desktop-tauri/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+
+      - name: Restore release caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}\codexbar-release\cache\cargo-target
+            ${{ runner.temp }}\codexbar-release\cache\cargo-target-cli
+            ${{ runner.temp }}\codexbar-release\cache\pnpm-store
+            ${{ runner.temp }}\codexbar-release\cache\installer-deps
+          key: personal-release-${{ hashFiles('Cargo.lock', 'apps/desktop-tauri/pnpm-lock.yaml') }}
+          restore-keys: personal-release-
+
+      - name: Build installer and portable app
+        shell: powershell
+        env:
+          TREE_SHA: ${{ needs.tree.outputs.sha }}
+        run: |
+          # windows-release-build.ps1 stamps CODEXBAR_BUILD_SHA from GITHUB_SHA.
+          # GITHUB_SHA is the main commit here; the app must carry the tree
+          # commit that personal-latest will point at.
+          $env:GITHUB_SHA = $env:TREE_SHA
+          ./scripts/windows-release-build.ps1 `
+            -Ref $env:TREE_SHA `
+            -RepoUrl $env:GITHUB_WORKSPACE `
+            -WorkRoot "$env:RUNNER_TEMP\codexbar-release"
+
+      - name: Store release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-release-assets
+          path: ${{ runner.temp }}\codexbar-release\assets\CodexBar-*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    needs: [tree, build]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      vars.FORK_RELEASE_ENABLED == 'true' &&
+      (github.event_name == 'push' || inputs.publish)
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fork-release-assets
+          path: release-assets
+
+      - name: Replace rolling release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TREE_SHA: ${{ needs.tree.outputs.sha }}
+          TREE_TAG: ${{ needs.tree.outputs.tag }}
+          UPSTREAM_BASE: ${{ needs.tree.outputs.base }}
+        run: |
+          $tag = $env:RELEASE_TAG
+          $assets = @(Get-ChildItem "$env:GITHUB_WORKSPACE\release-assets\CodexBar-*" -File |
+            Where-Object Name -Match '^(CodexBar-.+-(Setup|portable)\.exe)(\.sha256)?$' |
+            ForEach-Object FullName)
+          if ($assets.Count -ne 4) { throw "Expected four release assets, found $($assets.Count)." }
+
+          function Assert-MainUnchanged {
+            $head = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not read the main branch head.' }
+            if ($head -ne $env:GITHUB_SHA) {
+              Write-Host "Skipping stale build of main $env:GITHUB_SHA; main is now $head."
+              exit 0
+            }
+          }
+          Assert-MainUnchanged
+
+          $assetNames = @($assets | ForEach-Object { Split-Path -Leaf $_ })
+          $short = $env:TREE_SHA.Substring(0, 7)
+          $title = "Fork build ($short)"
+          $notes = @"
+          Automated fork build: upstream nesszer/Win-CodexBar $($env:UPSTREAM_BASE.Substring(0, 7)) with the patches from main $($env:GITHUB_SHA.Substring(0, 7)).
+          Source: tag $env:TREE_TAG (commit $env:TREE_SHA).
+          "@
+
+          $releases = gh release list --limit 100 --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not list releases.' }
+          $hadRelease = @($releases | Where-Object tagName -EQ $tag).Count -gt 0
+
+          Assert-MainUnchanged
+          if ($hadRelease) {
+            $existingNames = @(gh release view $tag --json assets --jq '.assets[].name')
+            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the existing release assets.' }
+            gh release upload $tag @assets --clobber
+            if ($LASTEXITCODE -ne 0) { throw 'Could not upload the release assets.' }
+            foreach ($staleName in @($existingNames | Where-Object { $_ -notin $assetNames })) {
+              gh release delete-asset $tag $staleName --yes
+              if ($LASTEXITCODE -ne 0) { throw "Could not remove superseded asset $staleName." }
+            }
+          } else {
+            gh release create $tag @assets --target $env:TREE_SHA --title $title --notes $notes --prerelease --latest=false
+            if ($LASTEXITCODE -ne 0) { throw 'Could not create the release.' }
+          }
+
+          $publishedNames = @(gh release view $tag --json assets --jq '.assets[].name')
+          $difference = @(Compare-Object $assetNames $publishedNames)
+          if ($LASTEXITCODE -ne 0 -or $publishedNames.Count -ne 4 -or $difference.Count -ne 0) {
+            throw "Release has $($publishedNames.Count) assets instead of the expected four."
+          }
+          gh release edit $tag --title $title --notes $notes --prerelease --latest=false
+          if ($LASTEXITCODE -ne 0) { throw 'Could not update the release metadata.' }
+
+          # Move the tag last: installed apps compare their build SHA with it,
+          # so it must only move once the matching installer is uploaded.
+          $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the release tag.' }
+          $current = @($refs | Where-Object ref -EQ "refs/tags/$tag" | ForEach-Object { $_.object.sha })[0]
+          if ([string]::IsNullOrWhiteSpace("$current")) {
+            gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$env:TREE_SHA" *> $null
+          } else {
+            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f "sha=$env:TREE_SHA" -F force=true *> $null
+          }
+          $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" | ConvertFrom-Json
+          $moved = @($refs | Where-Object ref -EQ "refs/tags/$tag" | ForEach-Object { $_.object.sha })[0]
+          if ($moved -ne $env:TREE_SHA) { throw "Could not move $tag to $env:TREE_SHA." }
+          Write-Host "Published $tag at $env:TREE_SHA."

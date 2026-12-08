@@ -19,7 +19,7 @@ snapshot instead of publishing the 3P-only one.
  8 files changed, 283 insertions(+), 51 deletions(-)
 
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
-index 93053e5d..7f9b2900 100644
+index 93053e5d122e..7f9b2900ed5a 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
 @@ -27,11 +27,7 @@ describe("usage source policy", () => {
@@ -44,7 +44,7 @@ index 93053e5d..7f9b2900 100644
      expect(shouldShowCookieSource("alibabatokenplan", "cli")).toBe(false);
      expect(shouldShowCookieSource("alibabatokenplan", "auto")).toBe(true);
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts b/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts
-index 5d2dc017..1b2a7443 100644
+index 5d2dc0170383..1b2a7443a376 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/usageSourcePolicy.ts
 @@ -14,6 +14,15 @@ export interface UsageSourcePolicy {
@@ -84,7 +84,7 @@ index 5d2dc017..1b2a7443 100644
    },
    nous: {
 diff --git a/rust/src/core/provider_registry_snapshot.txt b/rust/src/core/provider_registry_snapshot.txt
-index ff55c69b..d1886f39 100644
+index ff55c69bd96e..d1886f391ffa 100644
 --- a/rust/src/core/provider_registry_snapshot.txt
 +++ b/rust/src/core/provider_registry_snapshot.txt
 @@ -25,7 +25,7 @@ Gemini cli=gemini display="Gemini" cookie=Some("gemini.google.com") color=#AB87E
@@ -97,7 +97,7 @@ index ff55c69b..d1886f39 100644
    map=["copilot", "github"]
    metadata=ProviderMetadata { id: Copilot, display_name: "GitHub Copilot", session_label: "Premium", weekly_label: "Chat", supports_opus: false, supports_credits: false, default_enabled: true, is_primary: false, dashboard_url: Some("https://github.com/settings/copilot"), status_page_url: Some("https://www.githubstatus.com/"), tertiary_label_key: None }
 diff --git a/rust/src/host/command_runner.rs b/rust/src/host/command_runner.rs
-index 258e43b5..bee06c75 100755
+index 258e43b56a22..bee06c75c306 100755
 --- a/rust/src/host/command_runner.rs
 +++ b/rust/src/host/command_runner.rs
 @@ -574,6 +574,7 @@ mod tests {
@@ -109,7 +109,7 @@ index 258e43b5..bee06c75 100755
              extra_args: vec![
                  "-NoProfile".to_string(),
 diff --git a/rust/src/providers/antigravity/legacy_status.rs b/rust/src/providers/antigravity/legacy_status.rs
-index 45e95b7f..c5eb0a8a 100644
+index 45e95b7f8952..c5eb0a8accb0 100644
 --- a/rust/src/providers/antigravity/legacy_status.rs
 +++ b/rust/src/providers/antigravity/legacy_status.rs
 @@ -292,6 +292,29 @@ pub(super) fn apply_user_identity(snapshot: &mut UsageSnapshot, response: &UserS
@@ -159,7 +159,7 @@ index 45e95b7f..c5eb0a8a 100644
      let configs = quotas
          .iter()
 diff --git a/rust/src/providers/antigravity/mod.rs b/rust/src/providers/antigravity/mod.rs
-index 098af807..760fb9ab 100755
+index 098af80706bf..760fb9ab0c36 100755
 --- a/rust/src/providers/antigravity/mod.rs
 +++ b/rust/src/providers/antigravity/mod.rs
 @@ -16,11 +16,13 @@ mod local_sqlite;
@@ -364,7 +364,7 @@ index 098af807..760fb9ab 100755
  
      /// Antigravity's `NotInstalled` reports the local language-server probe
 diff --git a/rust/src/providers/antigravity/offline_reason.rs b/rust/src/providers/antigravity/offline_reason.rs
-index f9b831aa..b3f67b15 100644
+index f9b831aa94fc..b3f67b157639 100644
 --- a/rust/src/providers/antigravity/offline_reason.rs
 +++ b/rust/src/providers/antigravity/offline_reason.rs
 @@ -20,6 +20,10 @@ const DETAIL_ID: &str = "antigravity-live-unavailable";
@@ -434,7 +434,7 @@ index f9b831aa..b3f67b15 100644
          Self::new(error, LiveFailureReason::Remote(kind))
      }
 diff --git a/rust/src/providers/antigravity/tests.rs b/rust/src/providers/antigravity/tests.rs
-index 51815013..3f796b31 100644
+index 51815013f568..3f796b311f35 100644
 --- a/rust/src/providers/antigravity/tests.rs
 +++ b/rust/src/providers/antigravity/tests.rs
 @@ -2,6 +2,7 @@ use super::legacy_status::{

@@ -6,7 +6,7 @@ Subject: [PATCH] Describe this fork in the docs
 Fork-specific README, architecture, configuration and CI documentation.
 ---
  AGENTS.md                                     |   8 +
- CONTEXT.md                                    | 110 ++----
+ CONTEXT.md                                    | 127 ++-----
  README.md                                     | 353 ++++++------------
  docs/ARCHITECTURE.md                          |   2 +
  docs/BUILDING.md                              |   7 +-
@@ -23,10 +23,10 @@ Fork-specific README, architecture, configuration and CI documentation.
  docs/release/ci-cd.md                         | 167 ++++-----
  rust/CHANGELOG.md                             |   2 +-
  rust/README.md                                |  10 +-
- 18 files changed, 615 insertions(+), 837 deletions(-)
+ 18 files changed, 615 insertions(+), 854 deletions(-)
 
 diff --git a/AGENTS.md b/AGENTS.md
-index 8120fc34..9d06bbc3 100755
+index c83596eab978..04ac41b60d57 100755
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -2,6 +2,14 @@
@@ -45,10 +45,10 @@ index 8120fc34..9d06bbc3 100755
  
  - Read the code before you rely on memory or on a doc. The sources of truth are `apps/desktop-tauri` and `rust/src`. When a doc and the code disagree, the code wins; fix the doc.
 diff --git a/CONTEXT.md b/CONTEXT.md
-index 44002164..1c9399be 100644
+index 04ff11a49991..1c9399be4dc3 100644
 --- a/CONTEXT.md
 +++ b/CONTEXT.md
-@@ -1,73 +1,37 @@
+@@ -1,90 +1,37 @@
 -# Shared CI budget glossary
 -
 -This glossary defines the CI budget terms that Win-CodexBar shares with its sister repo, `linear-cli`. Use it to reason about CI spend across both projects.
@@ -101,23 +101,40 @@ index 44002164..1c9399be 100644
 -.\scripts\local-check.ps1 -Slice ci
 -```
 -
--It runs these steps in order:
+-It runs these steps in order. `-Slice ci-checks` runs steps 1 to 12, and
+-`-Slice ci-tests` runs steps 13 to 15. On CircleCI the two slices run on two
+-parallel nodes (node 0 and node 1) and report one `ci/circleci: pr-check` status.
 -
 -1. `scripts/circleci-pr.tests.ps1` (CI gate tests)
 -2. `cargo fmt --all --check`
--3. `node --test .github/scripts/interaction-guard.test.mjs`
--4. `pnpm --dir apps/desktop-tauri install --frozen-lockfile`
--5. `pnpm --dir apps/desktop-tauri run notices:check` (third-party notices are current)
--6. `pnpm --dir apps/desktop-tauri run lint` (oxlint)
--7. `pnpm --dir apps/desktop-tauri run check:anti-slop`
--8. `pnpm --dir apps/desktop-tauri run test:anti-slop`
--9. `pnpm --dir apps/desktop-tauri run build`
--10. `pnpm --dir apps/desktop-tauri test`
--11. `cargo clippy --workspace --all-targets -- -D warnings`
--12. `cargo test --workspace`
+-3. `scripts/gh-safe.tests.sh` (GitHub write-safety tests, run with Git Bash)
+-4. `node --test .github/scripts/interaction-guard.test.mjs`
+-5. `pnpm --dir apps/desktop-tauri install --frozen-lockfile`
+-6. `pnpm --dir apps/desktop-tauri run notices:check` (third-party notices are current)
+-7. `pnpm --dir apps/desktop-tauri run lint` (oxlint)
+-8. `pnpm --dir apps/desktop-tauri run check:anti-slop`
+-9. `pnpm --dir apps/desktop-tauri run test:anti-slop`
+-10. `pnpm --dir apps/desktop-tauri run build`
+-11. `pnpm --dir apps/desktop-tauri test`
+-12. `cargo clippy --workspace --all-targets -- -D warnings`
+-13. `cargo test --workspace --no-run --timings` (builds the test binaries; writes the cargo timing report)
+-14. `cargo test --workspace`
+-15. Generated bridge types match the committed files and have no orphans
 -
 -The fast checks run first, so a format or frontend mistake fails in about a
--minute; the Rust clippy and tests compile the whole workspace and run last.
+-minute. Clippy and the test build compile the whole workspace and run after
+-them. Each step's elapsed seconds print at the end of a run. With
+-`CI_TIMINGS_DIR` set, they are also written to `step-timings-<slice>.txt`, and
+-CircleCI copies that folder to the `ci-timings` artifact.
+-
+-On CircleCI, Rust uses rustup's `minimal` profile with `rustfmt` and `clippy`. The
+-job also sets `CARGO_PROFILE_DEV_DEBUG=0` and `rust-lld` as the MSVC linker. Both
+-apply to the CircleCI job only.
+-
+-A push to `main` or `master` skips the full checks when HEAD has the same tree as a
+-parent that is the head of a PR into `main` and whose every `ci/circleci: pr-check`
+-job finished green. The skip fails open, and merge-queue pushes always run the full
+-checks. A PR run halted by `CI_BUDGET_MODE` or the docs-only gate also counts as green.
 -
 -The slice doesn't build the installer or release assets, and it doesn't prove UI behavior.
 -
@@ -160,7 +177,7 @@ index 44002164..1c9399be 100644
 +Canonical `vX.Y.Z` releases remain independent of this rolling personal update
 +channel.
 diff --git a/README.md b/README.md
-index 43d9ffa7..bfedf18c 100755
+index 43d9ffa7554f..bfedf18c188b 100755
 --- a/README.md
 +++ b/README.md
 @@ -1,269 +1,156 @@
@@ -554,7 +571,7 @@ index 43d9ffa7..bfedf18c 100755
 +[personal release](https://github.com/junglesub/Win-CodexBar/releases/tag/personal-latest)
 +and can download and install a newer build. Local development builds skip update checks.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index ddeab8bb..2e4afbaa 100644
+index ddeab8bbf48e..2e4afbaad192 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -52,6 +52,8 @@ Settings is a separate window with a sidebar. `shell/settings_window.rs` owns it
@@ -567,7 +584,7 @@ index ddeab8bb..2e4afbaa 100644
  
  ### Provider refresh
 diff --git a/docs/BUILDING.md b/docs/BUILDING.md
-index 3b35fbdd..2e0de0e1 100644
+index 3b35fbddc419..2e0de0e1d79b 100644
 --- a/docs/BUILDING.md
 +++ b/docs/BUILDING.md
 @@ -161,7 +161,10 @@ To check release assets:
@@ -592,7 +609,7 @@ index 3b35fbdd..2e0de0e1 100644
  
  The upstream macOS docs (`steipete/CodexBar`) are read-only reference. Don't copy Swift, Keychain or Sparkle steps here without rewriting them for Windows.
 diff --git a/docs/CODE_SIGNING.md b/docs/CODE_SIGNING.md
-index 86e30c65..ada74a23 100644
+index 86e30c65af96..ada74a230770 100644
 --- a/docs/CODE_SIGNING.md
 +++ b/docs/CODE_SIGNING.md
 @@ -11,10 +11,11 @@ Windows release signing.
@@ -633,7 +650,7 @@ index 86e30c65..ada74a23 100644
  ## Privacy
  
 diff --git a/docs/CONFIGURATION.md b/docs/CONFIGURATION.md
-index 9ef9974d..c67c4e86 100644
+index 9ef9974d6424..c67c4e86034b 100644
 --- a/docs/CONFIGURATION.md
 +++ b/docs/CONFIGURATION.md
 @@ -1,27 +1,75 @@
@@ -1030,7 +1047,7 @@ index 9ef9974d..c67c4e86 100644
 -- [AGENTS.md](../AGENTS.md)
 +- Root [AGENTS.md](../AGENTS.md)
 diff --git a/docs/PORTING.md b/docs/PORTING.md
-index aa422407..af8c7e2f 100644
+index aa42240723b7..af8c7e2fa2c5 100644
 --- a/docs/PORTING.md
 +++ b/docs/PORTING.md
 @@ -58,7 +58,7 @@ For each bullet / merged PR in the release, assign exactly one class:
@@ -1097,7 +1114,7 @@ index aa422407..af8c7e2f 100644
  | Locales | Add keys in existing catalog style; machine translation allowed |
  | Ambiguity | **DEFER-with-evidence** > guess-port |
 diff --git a/docs/PRIVACY.md b/docs/PRIVACY.md
-index ba42f520..18004367 100644
+index ba42f520683f..18004367c600 100644
 --- a/docs/PRIVACY.md
 +++ b/docs/PRIVACY.md
 @@ -3,19 +3,20 @@
@@ -1184,7 +1201,7 @@ index ba42f520..18004367 100644
 -<https://github.com/nesszer/Win-CodexBar/issues>.
 +<https://github.com/junglesub/Win-CodexBar/issues>.
 diff --git a/docs/PROVIDERS.md b/docs/PROVIDERS.md
-index 70fdacd8..a42f1fa4 100644
+index 70fdacd8e64f..a42f1fa45cbc 100644
 --- a/docs/PROVIDERS.md
 +++ b/docs/PROVIDERS.md
 @@ -1,113 +1,49 @@
@@ -1579,7 +1596,7 @@ index 70fdacd8..a42f1fa4 100644
  - [ARCHITECTURE.md](./ARCHITECTURE.md)
  - [CLI.md](./CLI.md)
 diff --git a/docs/WINDOWS_PROOF.md b/docs/WINDOWS_PROOF.md
-index 8c9c3008..0743b32c 100644
+index 8c9c30087d64..0743b32c56f8 100644
 --- a/docs/WINDOWS_PROOF.md
 +++ b/docs/WINDOWS_PROOF.md
 @@ -352,3 +352,15 @@ Screenshots from this build are labelled **"Chromium (Linux), mocked IPC"**
@@ -1599,7 +1616,7 @@ index 8c9c3008..0743b32c 100644
 +download requires a valid SHA-256 digest. Local development builds without an
 +embedded commit SHA skip the network check.
 diff --git a/docs/WSL.md b/docs/WSL.md
-index 404bff54..59945c3e 100644
+index 404bff542df8..59945c3e906e 100644
 --- a/docs/WSL.md
 +++ b/docs/WSL.md
 @@ -6,7 +6,7 @@ requires [WSLg](https://github.com/microsoft/wslg) (Windows 11, build 22000+).
@@ -1612,7 +1629,7 @@ index 404bff54..59945c3e 100644
  ./scripts/dev.sh
  ```
 diff --git a/docs/adr/0001-pr-check-blacksmith-local-release.md b/docs/adr/0001-pr-check-blacksmith-local-release.md
-index 8307a009..84f3cbba 100644
+index 8307a0092657..84f3cbba9647 100644
 --- a/docs/adr/0001-pr-check-blacksmith-local-release.md
 +++ b/docs/adr/0001-pr-check-blacksmith-local-release.md
 @@ -1,7 +1,7 @@
@@ -1625,7 +1642,7 @@ index 8307a009..84f3cbba 100644
  ## Context
  
 diff --git a/docs/adr/0002-ci-budget-modes.md b/docs/adr/0002-ci-budget-modes.md
-index 7d605f82..e62e3f21 100644
+index 7d605f82f878..e62e3f21de71 100644
 --- a/docs/adr/0002-ci-budget-modes.md
 +++ b/docs/adr/0002-ci-budget-modes.md
 @@ -1,7 +1,7 @@
@@ -1638,7 +1655,7 @@ index 7d605f82..e62e3f21 100644
  ## Context
  
 diff --git a/docs/adr/0004-circleci-release-trust-boundary.md b/docs/adr/0004-circleci-release-trust-boundary.md
-index b48b172e..0e35b715 100644
+index b48b172e5bcc..0e35b7156606 100644
 --- a/docs/adr/0004-circleci-release-trust-boundary.md
 +++ b/docs/adr/0004-circleci-release-trust-boundary.md
 @@ -1,9 +1,7 @@
@@ -1654,7 +1671,7 @@ index b48b172e..0e35b715 100644
  ## Context
  
 diff --git a/docs/release/ci-cd.md b/docs/release/ci-cd.md
-index d93debcb..7c7f2380 100644
+index d93debcb6077..7c7f23809023 100644
 --- a/docs/release/ci-cd.md
 +++ b/docs/release/ci-cd.md
 @@ -1,111 +1,70 @@
@@ -1833,7 +1850,7 @@ index d93debcb..7c7f2380 100644
 +The automated personal build does not run installer smoke tests. Use
 +`-SmokeInstall` locally before promoting a commit to a canonical release.
 diff --git a/rust/CHANGELOG.md b/rust/CHANGELOG.md
-index 3701e1ed..c45ec64c 100755
+index 3701e1ed1a8b..c45ec64c1918 100755
 --- a/rust/CHANGELOG.md
 +++ b/rust/CHANGELOG.md
 @@ -323,7 +323,7 @@ Complete porting of Swift CodexBar features to Rust Windows version:
@@ -1846,7 +1863,7 @@ index 3701e1ed..c45ec64c 100755
  [1.2.9]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.8...v1.2.9
  [1.2.8]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.7...v1.2.8
 diff --git a/rust/README.md b/rust/README.md
-index b0522079..2c7aed66 100755
+index b0522079f6fd..2c7aed66899f 100755
 --- a/rust/README.md
 +++ b/rust/README.md
 @@ -23,7 +23,7 @@ A Windows port of [CodexBar](https://github.com/steipete/CodexBar) - a system tr

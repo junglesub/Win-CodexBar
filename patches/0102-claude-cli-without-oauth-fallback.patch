@@ -13,7 +13,7 @@ reports a pending workspace-trust prompt instead of a parse error.
  3 files changed, 36 insertions(+), 94 deletions(-)
 
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
-index 290ff6f7..93053e5d 100644
+index 290ff6f7c27a..93053e5d122e 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
 @@ -73,6 +73,24 @@ describe("usage source policy", () => {
@@ -42,7 +42,7 @@ index 290ff6f7..93053e5d 100644
      const onChanged = vi.fn();
      tauriMocks.setProviderUsageSource.mockResolvedValue(undefined);
 diff --git a/rust/src/providers/claude/mod.rs b/rust/src/providers/claude/mod.rs
-index c71ee6ce..2b66e467 100755
+index c71ee6ce0bd6..2b66e467e61d 100755
 --- a/rust/src/providers/claude/mod.rs
 +++ b/rust/src/providers/claude/mod.rs
 @@ -428,17 +428,7 @@ impl Provider for ClaudeProvider {
@@ -117,7 +117,7 @@ index c71ee6ce..2b66e467 100755
  #[cfg(test)]
  mod tests;
 diff --git a/rust/src/providers/claude/tests.rs b/rust/src/providers/claude/tests.rs
-index 05c9fe8b..5d58f777 100644
+index 05c9fe8b2636..5d58f777b1e4 100644
 --- a/rust/src/providers/claude/tests.rs
 +++ b/rust/src/providers/claude/tests.rs
 @@ -967,59 +967,16 @@ fn usage_insights_without_quota_are_not_read_as_limits() {

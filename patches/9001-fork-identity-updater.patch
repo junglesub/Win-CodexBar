@@ -30,14 +30,14 @@ scripts name junglesub/Win-CodexBar; upstream credit stays.
  rust/wix/main.wxs                             |   2 +-
  scripts/gh-safe.sh                            |  61 +-
  scripts/gh-safe.tests.sh                      | 164 +----
- scripts/local-check.ps1                       |  14 +-
+ scripts/local-check.ps1                       |   1 -
  scripts/release-pipeline-common.ps1           |   4 +-
- scripts/release-pipeline.tests.ps1            |  97 +--
+ scripts/release-pipeline.tests.ps1            |  90 ++-
  scripts/windows-release-build.ps1             |  12 +-
- 27 files changed, 892 insertions(+), 617 deletions(-)
+ 27 files changed, 879 insertions(+), 610 deletions(-)
 
 diff --git a/.coderabbit.yaml b/.coderabbit.yaml
-index 120c63fd..1689cffc 100644
+index 120c63fd474b..1689cffcd634 100644
 --- a/.coderabbit.yaml
 +++ b/.coderabbit.yaml
 @@ -1,121 +1,70 @@
@@ -226,7 +226,7 @@ index 120c63fd..1689cffc 100644
 +
 +        Do not recommend rebasing this branch.
 diff --git a/.github/workflows/pr-check.yml b/.github/workflows/pr-check.yml
-index a5ebe70d..e89b813c 100644
+index a5ebe70dd6aa..e89b813c321a 100644
 --- a/.github/workflows/pr-check.yml
 +++ b/.github/workflows/pr-check.yml
 @@ -1,14 +1,12 @@
@@ -310,7 +310,7 @@ index a5ebe70d..e89b813c 100644
 +      - name: Frontend type check / build
 +        run: pnpm --dir apps/desktop-tauri run build
 diff --git a/.gitignore b/.gitignore
-index 19ed5d72..1e89bfa9 100755
+index 19ed5d725e07..1e89bfa9bd2b 100755
 --- a/.gitignore
 +++ b/.gitignore
 @@ -72,6 +72,10 @@ nul
@@ -325,7 +325,7 @@ index 19ed5d72..1e89bfa9 100755
  !/scripts/win-config-tools/
  /scripts/win-config-tools/**/__pycache__/
 diff --git a/apps/desktop-tauri/src-tauri/build.rs b/apps/desktop-tauri/src-tauri/build.rs
-index 7aaf4af1..a5063950 100644
+index 7aaf4af1b158..a5063950d8de 100644
 --- a/apps/desktop-tauri/src-tauri/build.rs
 +++ b/apps/desktop-tauri/src-tauri/build.rs
 @@ -2,6 +2,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
@@ -344,7 +344,7 @@ index 7aaf4af1..a5063950 100644
  }
  
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/system.rs b/apps/desktop-tauri/src-tauri/src/commands/system.rs
-index 42ef046f..b19846eb 100644
+index 42ef046fb7c5..b19846eb3d69 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/system.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/system.rs
 @@ -3,10 +3,16 @@ use super::*;
@@ -366,7 +366,7 @@ index 42ef046f..b19846eb 100644
          update_channel: update_channel_label(settings.update_channel).to_string(),
          tagline: "May your tokens never run out—keep agent limits in view.".to_string(),
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/tests.rs b/apps/desktop-tauri/src-tauri/src/commands/tests.rs
-index a0f92988..f834ddb0 100644
+index a0f92988e58a..f834ddb08510 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/tests.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/tests.rs
 @@ -71,12 +71,12 @@ fn validate_surface_target_rejects_retired_popout_mode() {
@@ -387,7 +387,7 @@ index a0f92988..f834ddb0 100644
  
      for invalid in [
 diff --git a/apps/desktop-tauri/src-tauri/src/tray_bridge.rs b/apps/desktop-tauri/src-tauri/src/tray_bridge.rs
-index 93f16d49..0843dfdd 100644
+index 93f16d499719..0843dfdd9d19 100644
 --- a/apps/desktop-tauri/src-tauri/src/tray_bridge.rs
 +++ b/apps/desktop-tauri/src-tauri/src/tray_bridge.rs
 @@ -759,6 +759,12 @@ mod tests {
@@ -404,7 +404,7 @@ index 93f16d49..0843dfdd 100644
      fn toggle_float_bar_routes_to_toggle_action() {
          let action = resolve_menu_action("toggle_float_bar").expect("float bar action");
 diff --git a/apps/desktop-tauri/src/App.test.tsx b/apps/desktop-tauri/src/App.test.tsx
-index e5327c00..ff8e627c 100644
+index e5327c00f004..ff8e627c42f6 100644
 --- a/apps/desktop-tauri/src/App.test.tsx
 +++ b/apps/desktop-tauri/src/App.test.tsx
 @@ -232,6 +232,34 @@ describe("App window-label routing", () => {
@@ -443,7 +443,7 @@ index e5327c00..ff8e627c 100644
      // main's surface-mode machine only holds Hidden/Settings outside proof
      // mode — it never reports "trayPanel" — so the
 diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
-index bc090952..6e631c50 100644
+index bc090952985a..6e631c503fae 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
 @@ -12,6 +12,16 @@ const updateMocks = vi.hoisted(() => ({
@@ -630,7 +630,7 @@ index bc090952..6e631c50 100644
    });
  });
 diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
-index 359acaed..342c315a 100644
+index 359acaeda55b..342c315a76ad 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
 @@ -2,14 +2,14 @@ import { useEffect, useState } from "react";
@@ -693,7 +693,7 @@ index 359acaed..342c315a 100644
            <span className="about-update-msg">
              {t("Version")} {appInfo.version}
 diff --git a/rust/Cargo.toml b/rust/Cargo.toml
-index 9143bb84..9b8f5363 100755
+index 9143bb84c9de..9b8f5363fdc7 100755
 --- a/rust/Cargo.toml
 +++ b/rust/Cargo.toml
 @@ -5,7 +5,7 @@ edition = "2024"
@@ -706,7 +706,7 @@ index 9143bb84..9b8f5363 100755
  categories = ["command-line-utilities"]
  
 diff --git a/rust/build.rs b/rust/build.rs
-index d722feaa..895add12 100755
+index d722feaae00e..895add12eb01 100755
 --- a/rust/build.rs
 +++ b/rust/build.rs
 @@ -43,6 +43,15 @@ fn main() {
@@ -726,7 +726,7 @@ index d722feaa..895add12 100755
      // emitted: cargo treats a missing rerun-if-changed path as always dirty.
      let mut watched: Vec<String> = Vec::new();
 diff --git a/rust/installer/codexbar.iss b/rust/installer/codexbar.iss
-index cc3a76d9..b2a3beb5 100644
+index cc3a76d976db..b2a3beb5a1d6 100644
 --- a/rust/installer/codexbar.iss
 +++ b/rust/installer/codexbar.iss
 @@ -21,9 +21,11 @@ AppName={#MyAppName}
@@ -745,7 +745,7 @@ index cc3a76d9..b2a3beb5 100644
  DefaultGroupName=CodexBar
  DisableProgramGroupPage=yes
 diff --git a/rust/src/locale/en-US.ftl b/rust/src/locale/en-US.ftl
-index 08e9be84..e3caf63c 100644
+index 08e9be845910..e3caf63ce1e2 100644
 --- a/rust/src/locale/en-US.ftl
 +++ b/rust/src/locale/en-US.ftl
 @@ -1085,7 +1085,7 @@ AboutLoading = Loading…
@@ -758,7 +758,7 @@ index 08e9be84..e3caf63c 100644
  AboutLinkGitHub = GitHub
  AboutLinkWebsite = Website
 diff --git a/rust/src/locale/ja-JP.ftl b/rust/src/locale/ja-JP.ftl
-index ce0d5b1c..8f355c26 100644
+index ce0d5b1c34c6..8f355c26e037 100644
 --- a/rust/src/locale/ja-JP.ftl
 +++ b/rust/src/locale/ja-JP.ftl
 @@ -1047,7 +1047,7 @@ ShowPaceHelper = プロバイダーカードに使用ペース、ペース内の
@@ -771,7 +771,7 @@ index ce0d5b1c..8f355c26 100644
  AboutLinkOriginalProject = 元のプロジェクト
  DiagnosticsSectionHeading = 診断
 diff --git a/rust/src/locale/ru-RU.ftl b/rust/src/locale/ru-RU.ftl
-index 9c633f23..fc7f8d92 100644
+index 9c633f23582c..fc7f8d92cfdc 100644
 --- a/rust/src/locale/ru-RU.ftl
 +++ b/rust/src/locale/ru-RU.ftl
 @@ -1079,7 +1079,7 @@ AboutLoading = Загрузка…
@@ -784,7 +784,7 @@ index 9c633f23..fc7f8d92 100644
  AboutLinkGitHub = GitHub
  AboutLinkWebsite = Веб-сайт
 diff --git a/rust/src/locale/tests.rs b/rust/src/locale/tests.rs
-index 8071faa7..31201fae 100644
+index 8071faa7efe4..31201fae42ad 100644
 --- a/rust/src/locale/tests.rs
 +++ b/rust/src/locale/tests.rs
 @@ -579,6 +579,33 @@ fn placeables(value: &str) -> Vec<&str> {
@@ -822,7 +822,7 @@ index 8071faa7..31201fae 100644
      resource
          .lines()
 diff --git a/rust/src/locale/zh-CN.ftl b/rust/src/locale/zh-CN.ftl
-index 18fd77b9..2ed15ada 100644
+index 18fd77b91680..2ed15ada18fd 100644
 --- a/rust/src/locale/zh-CN.ftl
 +++ b/rust/src/locale/zh-CN.ftl
 @@ -1079,7 +1079,7 @@ AboutLoading = 加载中…
@@ -835,7 +835,7 @@ index 18fd77b9..2ed15ada 100644
  AboutLinkGitHub = GitHub
  AboutLinkWebsite = 官网
 diff --git a/rust/src/locale/zh-TW.ftl b/rust/src/locale/zh-TW.ftl
-index 8689f2ac..1c7798fc 100644
+index 8689f2acc7ea..1c7798fc17f4 100644
 --- a/rust/src/locale/zh-TW.ftl
 +++ b/rust/src/locale/zh-TW.ftl
 @@ -1079,7 +1079,7 @@ AboutLoading = 載入中…
@@ -848,7 +848,7 @@ index 8689f2ac..1c7798fc 100644
  AboutLinkGitHub = GitHub
  AboutLinkWebsite = 官網
 diff --git a/rust/src/updater.rs b/rust/src/updater.rs
-index a95f2230..ce43531b 100755
+index a95f2230900f..ce43531b76fa 100755
 --- a/rust/src/updater.rs
 +++ b/rust/src/updater.rs
 @@ -4,10 +4,48 @@
@@ -1675,7 +1675,7 @@ index a95f2230..ce43531b 100755
 +    }
  }
 diff --git a/rust/wix/main.wxs b/rust/wix/main.wxs
-index ec149cbf..f8a4ac96 100755
+index ec149cbffadb..f8a4ac961104 100755
 --- a/rust/wix/main.wxs
 +++ b/rust/wix/main.wxs
 @@ -165,7 +165,7 @@
@@ -1688,7 +1688,7 @@ index ec149cbf..f8a4ac96 100755
          <UI>
              <UIRef Id='WixUI_FeatureTree'/>
 diff --git a/scripts/gh-safe.sh b/scripts/gh-safe.sh
-index f7603d44..da3a2832 100644
+index f7603d4438bc..da3a2832e0b2 100644
 --- a/scripts/gh-safe.sh
 +++ b/scripts/gh-safe.sh
 @@ -13,19 +13,8 @@ Usage:
@@ -1781,7 +1781,7 @@ index f7603d44..da3a2832 100644
    printf 'WhatIf: gh'
    printf ' %q' "${gh_args[@]}"
 diff --git a/scripts/gh-safe.tests.sh b/scripts/gh-safe.tests.sh
-index 4e51cde5..30ad5dcf 100644
+index 4e51cde5c517..30ad5dcf332c 100644
 --- a/scripts/gh-safe.tests.sh
 +++ b/scripts/gh-safe.tests.sh
 @@ -6,7 +6,6 @@ test_root="$(mktemp -d)"
@@ -2025,44 +2025,19 @@ index 4e51cde5..30ad5dcf 100644
 -
  echo 'GitHub write-safety shell tests passed.'
 diff --git a/scripts/local-check.ps1 b/scripts/local-check.ps1
-index 89d3db4b..135b5c41 100644
+index 213c6d8a2577..23fafb45024f 100644
 --- a/scripts/local-check.ps1
 +++ b/scripts/local-check.ps1
-@@ -118,27 +118,23 @@ function Invoke-WorktreeStorageAudit {
-     }
- }
- 
--# Hosted pr-check slice (-Slice ci): CircleCI and .github/workflows/pr-check.yml
--# both run exactly this. The fast checks (fmt, write-safety and guard script tests, frontend
--# lint/type check/tests) run first so a mistake there fails in about a minute;
--# the workspace-wide Rust clippy and tests, which compile everything, run last.
-+# Hosted PR checks plus local checks for GitHub writes, lint and bridge exports.
- if ($Slice -eq 'ci') {
-     Push-Location $RepoRoot
-     try {
-         Invoke-Step "CircleCI helper tests" "powershell.exe" @("-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "scripts\circleci-pr.tests.ps1")
-         Invoke-Step "Rust format check" "cargo" @("fmt", "--all", "--check")
-         Invoke-Step "GitHub write-safety tests" (Resolve-GitBash) @("scripts/gh-safe.tests.sh")
--        Invoke-Step "Interaction guard script tests" "node" @("--test", ".github/scripts/interaction-guard.test.mjs")
-+        Invoke-Step "Rust clippy (workspace)" "cargo" @("clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
-+        Invoke-Step "Rust tests (workspace)" "cargo" @("test", "--workspace")
-+        Assert-GeneratedBindingsClean
-         Invoke-Step "Frontend install" "pnpm" @("--dir", "apps\desktop-tauri", "install", "--frozen-lockfile")
-         Invoke-Step "Third-party notices freshness" "pnpm" @("--dir", "apps\desktop-tauri", "run", "notices:check")
-         Invoke-Step "Frontend Oxlint" "pnpm" @("--dir", "apps\desktop-tauri", "run", "lint")
-         Invoke-Step "Anti-slop tooling type check" "pnpm" @("--dir", "apps\desktop-tauri", "run", "check:anti-slop")
-         Invoke-Step "Anti-slop rule tests" "pnpm" @("--dir", "apps\desktop-tauri", "run", "test:anti-slop")
--        Invoke-Step "Frontend type check / build" "pnpm" @("--dir", "apps\desktop-tauri", "run", "build")
-         Invoke-Step "Frontend tests" "pnpm" @("--dir", "apps\desktop-tauri", "test")
--        Invoke-Step "Rust clippy (workspace)" "cargo" @("clippy", "--workspace", "--all-targets", "--", "-D", "warnings")
--        Invoke-Step "Rust tests (workspace)" "cargo" @("test", "--workspace")
--        Assert-GeneratedBindingsClean
-+        Invoke-Step "Frontend type check / build" "pnpm" @("--dir", "apps\desktop-tauri", "run", "build")
-     } finally {
-         Pop-Location
-     }
+@@ -205,7 +205,6 @@ if ($Slice -ne '') {
+             Invoke-Step "CircleCI helper tests" "powershell.exe" @("-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", "scripts\circleci-pr.tests.ps1")
+             Invoke-Step "Rust format check" "cargo" @("fmt", "--all", "--check")
+             Invoke-Step "GitHub write-safety tests" (Resolve-GitBash) @("scripts/gh-safe.tests.sh")
+-            Invoke-Step "Interaction guard script tests" "node" @("--test", ".github/scripts/interaction-guard.test.mjs")
+             Invoke-Step "Frontend install" "pnpm" @("--dir", "apps\desktop-tauri", "install", "--frozen-lockfile")
+             Invoke-Step "Third-party notices freshness" "pnpm" @("--dir", "apps\desktop-tauri", "run", "notices:check")
+             Invoke-Step "Frontend Oxlint" "pnpm" @("--dir", "apps\desktop-tauri", "run", "lint")
 diff --git a/scripts/release-pipeline-common.ps1 b/scripts/release-pipeline-common.ps1
-index abdcc86f..67a367ec 100644
+index abdcc86f5f14..67a367ec6ede 100644
 --- a/scripts/release-pipeline-common.ps1
 +++ b/scripts/release-pipeline-common.ps1
 @@ -1,7 +1,7 @@
@@ -2076,7 +2051,7 @@ index abdcc86f..67a367ec 100644
  
  Set-StrictMode -Version Latest
 diff --git a/scripts/release-pipeline.tests.ps1 b/scripts/release-pipeline.tests.ps1
-index 9d51af57..43a86438 100644
+index 9d51af571339..e4fef0ab4860 100644
 --- a/scripts/release-pipeline.tests.ps1
 +++ b/scripts/release-pipeline.tests.ps1
 @@ -37,17 +37,21 @@ Assert-True (Test-NodeVersionAtLeast 'v24.100.0' 'v24.22.1') 'Node minor version
@@ -2104,7 +2079,7 @@ index 9d51af57..43a86438 100644
  Assert-True (Test-CanonicalReleaseTag 'v1.2.3') 'canonical release tag accepted'
  Assert-True (-not (Test-CanonicalReleaseTag 'v1.2.3-rc.1')) 'prerelease tag rejected'
  Assert-True (-not (Test-CanonicalReleaseTag 'v01.2.3')) 'leading-zero tag rejected'
-@@ -78,55 +82,56 @@ try {
+@@ -78,55 +82,47 @@ try {
  
  $builderText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot 'windows-release-build.ps1')
  $legacySwitch = 'Upload' + 'Release'
@@ -2150,6 +2125,10 @@ index 9d51af57..43a86438 100644
 -Assert-True ($testWorkflowText -match 'source_ref:') 'SignPath test builds a reviewed workflow source ref'
 -Assert-True ($testWorkflowText -match 'AllowTagSourceMismatch') 'SignPath test separates version label from source commit'
 -Assert-True ($testWorkflowText -notmatch 'gh release create|Publish draft') 'SignPath test cannot publish a release'
+-
+-$circleConfigText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot '..\.circleci\config.yml')
+-Assert-True ($circleConfigText -notmatch 'release-build|release-publish|release-approval') 'CircleCI has no tag release jobs'
+-Assert-True ($circleConfigText -notmatch '(?ms)^  release:\s*$') 'CircleCI has no tag release workflow'
 +$workflowPath = Join-Path (Split-Path -Parent $scriptRoot) '.github\workflows\personal-release.yml'
 +$workflowText = Get-Content -Raw -LiteralPath $workflowPath
 +Assert-True ($workflowText -match 'branches:\s*\[personal\]') 'personal pushes trigger release'
@@ -2186,18 +2165,6 @@ index 9d51af57..43a86438 100644
 +    Assert-True (-not (Test-Path (Join-Path $scriptRoot $removedScript))) "$removedScript removed"
 +}
  
--$circleConfigText = Get-Content -Raw -LiteralPath (Join-Path $scriptRoot '..\.circleci\config.yml')
--Assert-True ($circleConfigText -notmatch 'release-build|release-publish|release-approval') 'CircleCI has no tag release jobs'
--Assert-True ($circleConfigText -notmatch '(?ms)^  release:\s*$') 'CircleCI has no tag release workflow'
-+$upstreamSyncText = Get-Content -Raw -LiteralPath (Join-Path (Split-Path -Parent $scriptRoot) '.github\workflows\upstream-sync.yml')
-+Assert-True ($upstreamSyncText -match 'git merge --ff-only upstream/main') 'fork main fast-forwards from upstream'
-+Assert-True ($upstreamSyncText -match 'git checkout -B sync/upstream main') 'new sync branches track fork main'
-+Assert-True ($upstreamSyncText -match 'git merge --no-edit main') 'existing sync branches merge later main commits normally'
-+Assert-True ($upstreamSyncText -match 'comm -12') 'paths changed by both personal and main require developer review'
-+Assert-True ($upstreamSyncText -notmatch 'git merge --squash') 'sync never squashes main into personal'
-+Assert-True ($upstreamSyncText -notmatch 'git add -A') 'sync never commits unresolved conflict markers'
-+Assert-True ($upstreamSyncText -notmatch 'checkout origin/personal -- \.github/workflows') 'main workflow changes are not discarded wholesale'
- 
  # #761: release binaries link the C runtime statically and the verifier rejects dynamic CRT imports.
  Assert-True ($builderText -match [regex]::Escape('-C target-feature=+crt-static')) 'release build links the C runtime statically'
 +Assert-True ($builderText -match '\$env:STATIC_VCRUNTIME\s*=\s*''false''') 'release build disables Tauri hybrid CRT'
@@ -2205,7 +2172,7 @@ index 9d51af57..43a86438 100644
  Assert-True ($verifierText -match 'Get-DynamicCrtImports \(Get-PeImportedDllNames') 'executable verifier rejects dynamic CRT imports'
  Assert-Equal (@(Get-DynamicCrtImports @('KERNEL32.dll', 'VCRUNTIME140.dll', 'vcruntime140_1.dll', 'MSVCP140.dll', 'api-ms-win-crt-runtime-l1-1-0.dll', 'ucrtbase.dll', 'WS2_32.dll', 'api-ms-win-core-synch-l1-2-0.dll', 'msvcrt.dll', 'VCRUNTIME140D.dll', 'ucrtbased.dll')) -join ',') 'VCRUNTIME140.dll,vcruntime140_1.dll,MSVCP140.dll,api-ms-win-crt-runtime-l1-1-0.dll,ucrtbase.dll,VCRUNTIME140D.dll,ucrtbased.dll' 'dynamic CRT import classification'
 diff --git a/scripts/windows-release-build.ps1 b/scripts/windows-release-build.ps1
-index e20eb0df..323850cb 100644
+index e20eb0df2e33..323850cb0054 100644
 --- a/scripts/windows-release-build.ps1
 +++ b/scripts/windows-release-build.ps1
 @@ -40,7 +40,7 @@

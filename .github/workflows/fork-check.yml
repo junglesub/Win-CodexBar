@@ -1,0 +1,88 @@
+# Checks a pull request to main: the patches must apply to fork/upstream-base,
+# and the resulting fork tree must pass the Linux Rust and frontend tests.
+# Windows-only checks run in fork-release.yml (dispatch it with publish off to
+# get an installer from a pull request branch).
+name: Fork check
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UPSTREAM_URL: https://github.com/nesszer/Win-CodexBar.git
+  # These fail on Linux on plain upstream too (Windows paths and processes).
+  LINUX_KNOWN_FAILURES: >-
+    --skip quota_requests_carry_bearer_and_hub_user_agent
+    --skip failed_switch_does_not_leave_the_target_isolated
+    --skip chosen_directories_must_be_absolute_single_line_paths
+    --skip matches_exe_file_name_across_install_dirs
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: fork
+          fetch-depth: 0
+
+      - name: Build the fork tree
+        id: tree
+        run: |
+          base=$(cat fork/fork/upstream-base)
+          git -C fork fetch --no-tags "$UPSTREAM_URL" "$base"
+          git -C fork worktree add --detach "$GITHUB_WORKSPACE/tree" "$base"
+          fork/scripts/apply-fork.sh "$GITHUB_WORKSPACE/tree"
+          dropped=$(cat "$(git -C tree rev-parse --git-path fork-dropped)")
+          if [ -n "$dropped" ]; then
+            echo "::error::Upstream already has these patches; delete them: $dropped"
+            exit 1
+          fi
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tree
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: tree/apps/desktop-tauri/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.18.0
+          cache: pnpm
+          cache-dependency-path: tree/apps/desktop-tauri/pnpm-lock.yaml
+
+      - name: Rust tests
+        working-directory: tree
+        run: |
+          cargo test -p codexbar --no-fail-fast -- $LINUX_KNOWN_FAILURES
+          cargo test -p codexbar-desktop-tauri --no-fail-fast -- $LINUX_KNOWN_FAILURES
+
+      - name: Generated bindings are current
+        working-directory: tree
+        run: git diff --exit-code -- apps/desktop-tauri/src/types/generated
+
+      - name: Frontend type check and tests
+        working-directory: tree/apps/desktop-tauri
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec tsc --noEmit
+          pnpm exec vitest run

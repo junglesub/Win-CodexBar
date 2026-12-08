@@ -54,7 +54,7 @@ provider-order options in grouped Menu settings.
  43 files changed, 5055 insertions(+), 1187 deletions(-)
 
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/bootstrap_state.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/bootstrap_state.json
-index 8bad2e96..2a579b04 100644
+index 8bad2e9625ab..2a579b04f4c4 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/bootstrap_state.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/bootstrap_state.json
 @@ -132,6 +132,19 @@
@@ -78,7 +78,7 @@ index 8bad2e96..2a579b04 100644
      "claudeDailyRoutinesUsageVisible": false,
      "claudeAllowReadingClaudeCodeCredentials": false,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_empty.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_empty.json
-index 98b1a849..dbb2f2ce 100644
+index 98b1a8496137..dbb2f2cefa1d 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_empty.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_empty.json
 @@ -114,6 +114,19 @@
@@ -102,7 +102,7 @@ index 98b1a849..dbb2f2ce 100644
    "claudeDailyRoutinesUsageVisible": false,
    "claudeAllowReadingClaudeCodeCredentials": false,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_full.json
-index 347c7e0d..231aabaa 100644
+index 347c7e0d470a..231aabaa723e 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_full.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_snapshot_full.json
 @@ -155,6 +155,21 @@
@@ -128,7 +128,7 @@ index 347c7e0d..231aabaa 100644
    "claudeDailyRoutinesUsageVisible": true,
    "claudeAllowReadingClaudeCodeCredentials": true,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_update_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_update_full.json
-index 61d2c4e1..9329eb6e 100644
+index 61d2c4e158b1..9329eb6e2b74 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_update_full.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/settings_update_full.json
 @@ -142,6 +142,8 @@
@@ -163,7 +163,7 @@ index 61d2c4e1..9329eb6e 100644
    "claudeDailyRoutinesUsageVisible": true,
    "alibabaTokenPlanRegion": "intl",
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot.rs b/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot.rs
-index 926f6268..d662ffcf 100644
+index 926f6268fe4b..d662ffcf10c3 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot.rs
 @@ -184,6 +184,23 @@ pub struct SettingsSnapshot {
@@ -211,7 +211,7 @@ index 926f6268..d662ffcf 100644
              claude_daily_routines_usage_visible: settings.claude_daily_routines_usage_visible,
              claude_allow_reading_claude_code_credentials: settings
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot/wire_shape_tests.rs b/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot/wire_shape_tests.rs
-index 47448ef5..b8ce71d5 100644
+index 47448ef54828..b8ce71d59610 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot/wire_shape_tests.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/settings_snapshot/wire_shape_tests.rs
 @@ -161,6 +161,19 @@ fn full_snapshot() -> SettingsSnapshot {
@@ -255,7 +255,7 @@ index 47448ef5..b8ce71d5 100644
          claude_daily_routines_usage_visible: false,
          claude_allow_reading_claude_code_credentials: false,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/settings.rs b/apps/desktop-tauri/src-tauri/src/commands/settings.rs
-index 891d496a..05991d9b 100644
+index 891d496a350c..05991d9bc71c 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/settings.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/settings.rs
 @@ -124,6 +124,8 @@ pub struct SettingsUpdate {
@@ -333,7 +333,7 @@ index 891d496a..05991d9b 100644
      }
  
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/settings/tests.rs b/apps/desktop-tauri/src-tauri/src/commands/settings/tests.rs
-index 86ddf082..d52217b7 100644
+index 86ddf082179e..d52217b78178 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/settings/tests.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/settings/tests.rs
 @@ -820,3 +820,91 @@ fn limit_reset_toggle_travels_through_patch_and_snapshot() {
@@ -429,7 +429,7 @@ index 86ddf082..d52217b7 100644
 +    assert_eq!(snapshot["floatBarFollowProviderOrder"], true);
 +}
 diff --git a/apps/desktop-tauri/src-tauri/src/floatbar/mod.rs b/apps/desktop-tauri/src-tauri/src/floatbar/mod.rs
-index 21c87172..fa188d7d 100644
+index 21c871721784..fa188d7d8dd2 100644
 --- a/apps/desktop-tauri/src-tauri/src/floatbar/mod.rs
 +++ b/apps/desktop-tauri/src-tauri/src/floatbar/mod.rs
 @@ -106,13 +106,15 @@ pub fn apply_state(app: &tauri::AppHandle, settings: &Settings) {
@@ -695,7 +695,7 @@ index 21c87172..fa188d7d 100644
      }
  }
 diff --git a/apps/desktop-tauri/src/App.test.tsx b/apps/desktop-tauri/src/App.test.tsx
-index 279b0334..e5327c00 100644
+index 279b033459a5..e5327c00f004 100644
 --- a/apps/desktop-tauri/src/App.test.tsx
 +++ b/apps/desktop-tauri/src/App.test.tsx
 @@ -104,6 +104,10 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
@@ -729,7 +729,7 @@ index 279b0334..e5327c00 100644
      floatBarShowWeekly: false,
      claudeDailyRoutinesUsageVisible: true,
 diff --git a/apps/desktop-tauri/src/components/FormControls.tsx b/apps/desktop-tauri/src/components/FormControls.tsx
-index c90d49ef..6c1119a6 100644
+index c90d49efc6b2..6c1119a6d5cf 100644
 --- a/apps/desktop-tauri/src/components/FormControls.tsx
 +++ b/apps/desktop-tauri/src/components/FormControls.tsx
 @@ -176,7 +176,7 @@ type SettingKey<T> = {
@@ -761,7 +761,7 @@ index c90d49ef..6c1119a6 100644
          disabled={disabled ?? ctl.saving}
          ariaLabel={ariaLabel}
 diff --git a/apps/desktop-tauri/src/floatbar/FloatBar.css b/apps/desktop-tauri/src/floatbar/FloatBar.css
-index bf021aeb..3c96b33d 100644
+index bf021aeb1ab9..3c96b33da9a4 100644
 --- a/apps/desktop-tauri/src/floatbar/FloatBar.css
 +++ b/apps/desktop-tauri/src/floatbar/FloatBar.css
 @@ -87,7 +87,6 @@ body.floatbar-window #root {
@@ -1048,7 +1048,7 @@ index bf021aeb..3c96b33d 100644
  }
  .floatbar--floating.floatbar--light-bg .floatbar__handle {
 diff --git a/apps/desktop-tauri/src/floatbar/FloatBar.test.tsx b/apps/desktop-tauri/src/floatbar/FloatBar.test.tsx
-index 5daa4ab5..3cc284e5 100644
+index 5daa4ab52463..3cc284e5bdaf 100644
 --- a/apps/desktop-tauri/src/floatbar/FloatBar.test.tsx
 +++ b/apps/desktop-tauri/src/floatbar/FloatBar.test.tsx
 @@ -1,5 +1,21 @@
@@ -4220,7 +4220,7 @@ index 5daa4ab5..3cc284e5 100644
    });
  });
 diff --git a/apps/desktop-tauri/src/floatbar/FloatBar.tsx b/apps/desktop-tauri/src/floatbar/FloatBar.tsx
-index 73536df7..24c2eed0 100644
+index 73536df79250..24c2eed0a625 100644
 --- a/apps/desktop-tauri/src/floatbar/FloatBar.tsx
 +++ b/apps/desktop-tauri/src/floatbar/FloatBar.tsx
 @@ -1,4 +1,5 @@
@@ -5571,7 +5571,7 @@ index 73536df7..24c2eed0 100644
            ))}
          </>
 diff --git a/apps/desktop-tauri/src/floatbar/SettingsSection.test.tsx b/apps/desktop-tauri/src/floatbar/SettingsSection.test.tsx
-index cb091284..30bfbb84 100644
+index cb09128404a5..30bfbb84cf3b 100644
 --- a/apps/desktop-tauri/src/floatbar/SettingsSection.test.tsx
 +++ b/apps/desktop-tauri/src/floatbar/SettingsSection.test.tsx
 @@ -1,33 +1,358 @@
@@ -5954,7 +5954,7 @@ index cb091284..30bfbb84 100644
 +  });
  });
 diff --git a/apps/desktop-tauri/src/floatbar/SettingsSection.tsx b/apps/desktop-tauri/src/floatbar/SettingsSection.tsx
-index 2872ce0b..07024c45 100644
+index 2872ce0bec9c..07024c455a0b 100644
 --- a/apps/desktop-tauri/src/floatbar/SettingsSection.tsx
 +++ b/apps/desktop-tauri/src/floatbar/SettingsSection.tsx
 @@ -1,8 +1,30 @@
@@ -6390,7 +6390,7 @@ index 2872ce0b..07024c45 100644
    );
  }
 diff --git a/apps/desktop-tauri/src/floatbar/api.ts b/apps/desktop-tauri/src/floatbar/api.ts
-index dca9246a..cded1abe 100644
+index dca9246a5445..cded1abe161a 100644
 --- a/apps/desktop-tauri/src/floatbar/api.ts
 +++ b/apps/desktop-tauri/src/floatbar/api.ts
 @@ -18,4 +18,3 @@ export function resizeFloatBar(width: number, height: number): Promise<void> {
@@ -6399,7 +6399,7 @@ index dca9246a..cded1abe 100644
  export const FLOATBAR_WINDOW_LABEL = "floatbar";
 -
 diff --git a/apps/desktop-tauri/src/i18n/keyGroups/core.ts b/apps/desktop-tauri/src/i18n/keyGroups/core.ts
-index 51bd220f..9a84916e 100644
+index 51bd220f84f9..9a84916efbff 100644
 --- a/apps/desktop-tauri/src/i18n/keyGroups/core.ts
 +++ b/apps/desktop-tauri/src/i18n/keyGroups/core.ts
 @@ -1119,6 +1119,7 @@ export const CORE_LOCALE_KEYS = [
@@ -6411,7 +6411,7 @@ index 51bd220f..9a84916e 100644
    "BannerUpdateAvailablePrefix",
    "BannerDownloadButton",
 diff --git a/apps/desktop-tauri/src/i18n/keyGroups/shell.ts b/apps/desktop-tauri/src/i18n/keyGroups/shell.ts
-index 854873ec..ca2d4ff4 100644
+index 854873ecc430..ca2d4ff4ebf8 100644
 --- a/apps/desktop-tauri/src/i18n/keyGroups/shell.ts
 +++ b/apps/desktop-tauri/src/i18n/keyGroups/shell.ts
 @@ -108,7 +108,35 @@ export const SHELL_LOCALE_KEYS = [
@@ -6451,7 +6451,7 @@ index 854873ec..ca2d4ff4 100644
    "FloatBarInvertColorsHelper",
    "FloatBarClickThrough",
 diff --git a/apps/desktop-tauri/src/proof/fixtures/common.ts b/apps/desktop-tauri/src/proof/fixtures/common.ts
-index 12e26e96..ce685996 100644
+index 12e26e963ba6..ce685996c34f 100644
 --- a/apps/desktop-tauri/src/proof/fixtures/common.ts
 +++ b/apps/desktop-tauri/src/proof/fixtures/common.ts
 @@ -258,6 +258,8 @@ export function baseSettings(overrides: Partial<SettingsSnapshot> = {}): Setting
@@ -6484,7 +6484,7 @@ index 12e26e96..ce685996 100644
      claudeDailyRoutinesUsageVisible: true,
      claudeAllowReadingClaudeCodeCredentials: true,
 diff --git a/apps/desktop-tauri/src/styles.css b/apps/desktop-tauri/src/styles.css
-index a7aae88d..1087f65c 100644
+index a7aae88d5a2e..1087f65cd010 100644
 --- a/apps/desktop-tauri/src/styles.css
 +++ b/apps/desktop-tauri/src/styles.css
 @@ -8,3 +8,25 @@
@@ -6514,7 +6514,7 @@ index a7aae88d..1087f65c 100644
 +  margin: 0;
 +}
 diff --git a/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx b/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
-index a8ec5a7c..803b34d1 100644
+index a8ec5a7c4b61..803b34d11ca1 100644
 --- a/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
 @@ -189,6 +189,10 @@ function settings(overrides: Partial<SettingsSnapshot> = {}): SettingsSnapshot {
@@ -6548,7 +6548,7 @@ index a8ec5a7c..803b34d1 100644
      floatBarShowWeekly: false,
      claudeDailyRoutinesUsageVisible: true,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/AdvancedTab.test.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/AdvancedTab.test.tsx
-index 68c238b3..94c87919 100644
+index 68c238b34045..94c8791979e3 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/tabs/AdvancedTab.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/tabs/AdvancedTab.test.tsx
 @@ -22,6 +22,10 @@ const settings: SettingsSnapshot = makeSettings({
@@ -6563,7 +6563,7 @@ index 68c238b3..94c87919 100644
    menuBarDisplayMode: "compact",
    globalShortcut: "",
 diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/GeneralTab.test.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/GeneralTab.test.tsx
-index de5b0521..07bc5039 100644
+index de5b05217288..07bc50398d52 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/tabs/GeneralTab.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/tabs/GeneralTab.test.tsx
 @@ -82,6 +82,10 @@ const settings: SettingsSnapshot = makeSettings({
@@ -6597,7 +6597,7 @@ index de5b0521..07bc5039 100644
    floatBarShowWeekly: false,
    claudeDailyRoutinesUsageVisible: true,
 diff --git a/apps/desktop-tauri/src/test/fixtures.ts b/apps/desktop-tauri/src/test/fixtures.ts
-index e4cc77a4..f7902e1a 100644
+index e4cc77a4d67e..f7902e1a014f 100644
 --- a/apps/desktop-tauri/src/test/fixtures.ts
 +++ b/apps/desktop-tauri/src/test/fixtures.ts
 @@ -79,6 +79,8 @@ export function makeSettings(overrides: Partial<SettingsSnapshot> = {}): Setting
@@ -6630,7 +6630,7 @@ index e4cc77a4..f7902e1a 100644
      claudeAllowReadingClaudeCodeCredentials: false,
      alibabaTokenPlanRegion: "cn",
 diff --git a/apps/desktop-tauri/src/types/generated/SettingsSnapshot.ts b/apps/desktop-tauri/src/types/generated/SettingsSnapshot.ts
-index cea5edf8..22c5fee0 100644
+index cea5edf8548d..22c5fee08705 100644
 --- a/apps/desktop-tauri/src/types/generated/SettingsSnapshot.ts
 +++ b/apps/desktop-tauri/src/types/generated/SettingsSnapshot.ts
 @@ -32,7 +32,23 @@ openAiOrganizationId: string,
@@ -6659,7 +6659,7 @@ index cea5edf8..22c5fee0 100644
   * History window as its persisted raw form (`rolling:N`,
   * `month-to-date`, `all`).
 diff --git a/apps/desktop-tauri/src/types/generated/SettingsUpdate.ts b/apps/desktop-tauri/src/types/generated/SettingsUpdate.ts
-index c2553774..532c715f 100644
+index c25537747402..532c715feb2d 100644
 --- a/apps/desktop-tauri/src/types/generated/SettingsUpdate.ts
 +++ b/apps/desktop-tauri/src/types/generated/SettingsUpdate.ts
 @@ -53,7 +53,7 @@ providerMetrics?: { [key in string]: string },
@@ -6672,7 +6672,7 @@ index c2553774..532c715f 100644
   * Optional user-entered Copilot seat AI-credit allowance; `null` clears it.
   */
 diff --git a/rust/src/locale.rs b/rust/src/locale.rs
-index 0736507f..81d5afe7 100644
+index 0736507fa23f..81d5afe76ec9 100644
 --- a/rust/src/locale.rs
 +++ b/rust/src/locale.rs
 @@ -1400,8 +1400,10 @@ locale_keys! {
@@ -6725,7 +6725,7 @@ index 0736507f..81d5afe7 100644
      // Tauri desktop shell — About / app identity
      AppName,
 diff --git a/rust/src/locale/en-US.ftl b/rust/src/locale/en-US.ftl
-index 8e39b54c..08e9be84 100644
+index 8e39b54c50f1..08e9be845910 100644
 --- a/rust/src/locale/en-US.ftl
 +++ b/rust/src/locale/en-US.ftl
 @@ -348,8 +348,8 @@ Last30DaysCostFull = Last 30 days: ${ "{:.2}" } • { "{}" } tokens
@@ -6792,7 +6792,7 @@ index 8e39b54c..08e9be84 100644
 +
 +FloatBarThirtyDayShort = 30d
 diff --git a/rust/src/locale/es-MX.ftl b/rust/src/locale/es-MX.ftl
-index 0581e3bc..baf8086f 100644
+index 0581e3bc36cd..baf8086f9b09 100644
 --- a/rust/src/locale/es-MX.ftl
 +++ b/rust/src/locale/es-MX.ftl
 @@ -312,8 +312,8 @@ Last30DaysCostFull = Últimos 30 días: ${ "{:.2}" } • { "{}" } tokens
@@ -6857,7 +6857,7 @@ index 0581e3bc..baf8086f 100644
 +FloatBarExhaustedWeekdayTime = Mostrar día de la semana en lugar de la fecha
 +FloatBarExhaustedWeekdayTimeHelper = Muestra lun, mar, mié en lugar de la fecha cuando el restablecimiento cae en la próxima semana.
 diff --git a/rust/src/locale/ja-JP.ftl b/rust/src/locale/ja-JP.ftl
-index be18e028..ce0d5b1c 100644
+index be18e028e8c5..ce0d5b1c34c6 100644
 --- a/rust/src/locale/ja-JP.ftl
 +++ b/rust/src/locale/ja-JP.ftl
 @@ -312,8 +312,8 @@ Last30DaysCostFull = 過去30日間：${ "{:.2}" } • { "{}" }トークン
@@ -6928,7 +6928,7 @@ index be18e028..ce0d5b1c 100644
 +FloatBarExhaustedWeekdayTime = 日付の代わりに曜日を表示
 +FloatBarExhaustedWeekdayTimeHelper = リセットが今後 1 週間以内なら、日付の代わりに月・火・水と表示します。
 diff --git a/rust/src/locale/ko-KR.ftl b/rust/src/locale/ko-KR.ftl
-index 0d790e44..f53c6836 100644
+index 0d790e44e00a..f53c6836fd37 100644
 --- a/rust/src/locale/ko-KR.ftl
 +++ b/rust/src/locale/ko-KR.ftl
 @@ -312,8 +312,8 @@ Last30DaysCostFull = 최근 30일: ${ "{:.2}" } • { "{}" } 토큰
@@ -6985,7 +6985,7 @@ index 0d790e44..f53c6836 100644
 +
 +FloatBarThirtyDayShort = 30일
 diff --git a/rust/src/locale/pt-BR.ftl b/rust/src/locale/pt-BR.ftl
-index 2ee2df39..3ccad628 100644
+index 2ee2df3953ba..3ccad628cdb3 100644
 --- a/rust/src/locale/pt-BR.ftl
 +++ b/rust/src/locale/pt-BR.ftl
 @@ -1947,3 +1947,38 @@ AcknowledgementsAuthor = Autor
@@ -7028,7 +7028,7 @@ index 2ee2df39..3ccad628 100644
 +FloatBarBackgroundOpacity = Opacidade do fundo
 +FloatBarResetBackground = Redefinir fundo
 diff --git a/rust/src/locale/ru-RU.ftl b/rust/src/locale/ru-RU.ftl
-index 52a2ced8..9c633f23 100644
+index 52a2ced8db31..9c633f23582c 100644
 --- a/rust/src/locale/ru-RU.ftl
 +++ b/rust/src/locale/ru-RU.ftl
 @@ -348,8 +348,8 @@ Last30DaysCostFull = За последние 30 дней: токены ${ "{:.2
@@ -7099,7 +7099,7 @@ index 52a2ced8..9c633f23 100644
 +FloatBarExhaustedWeekdayTime = Показывать день недели вместо даты
 +FloatBarExhaustedWeekdayTimeHelper = Показывать пн, вт, ср вместо даты, если сброс наступит в течение следующей недели.
 diff --git a/rust/src/locale/tests.rs b/rust/src/locale/tests.rs
-index e64f47c8..8071faa7 100644
+index e64f47c8f27e..8071faa7efe4 100644
 --- a/rust/src/locale/tests.rs
 +++ b/rust/src/locale/tests.rs
 @@ -1,6 +1,222 @@
@@ -7326,7 +7326,7 @@ index e64f47c8..8071faa7 100644
  fn test_japanese_tray_panel_locale_values_are_translated() {
      // CUA-verified English strings that must not appear in the Japanese tray panel.
 diff --git a/rust/src/locale/tr-TR.ftl b/rust/src/locale/tr-TR.ftl
-index b1380e3f..0c0f7dcb 100644
+index b1380e3faf24..0c0f7dcb6645 100644
 --- a/rust/src/locale/tr-TR.ftl
 +++ b/rust/src/locale/tr-TR.ftl
 @@ -761,6 +761,24 @@ SettingsHistoryBack = Geri
@@ -7373,7 +7373,7 @@ index b1380e3f..0c0f7dcb 100644
 +FloatBarBackgroundOpacity = Arka plan opaklığı
 +FloatBarResetBackground = Arka planı sıfırla
 diff --git a/rust/src/locale/uk-UA.ftl b/rust/src/locale/uk-UA.ftl
-index 6e714863..7e12a88a 100644
+index 6e714863ebe9..7e12a88a9ad4 100644
 --- a/rust/src/locale/uk-UA.ftl
 +++ b/rust/src/locale/uk-UA.ftl
 @@ -1945,3 +1945,38 @@ AcknowledgementsAuthor = Автор
@@ -7416,7 +7416,7 @@ index 6e714863..7e12a88a 100644
 +FloatBarBackgroundOpacity = Непрозорість фону
 +FloatBarResetBackground = Скинути фон
 diff --git a/rust/src/locale/zh-CN.ftl b/rust/src/locale/zh-CN.ftl
-index 2b93a0e5..18fd77b9 100644
+index 2b93a0e5a264..18fd77b91680 100644
 --- a/rust/src/locale/zh-CN.ftl
 +++ b/rust/src/locale/zh-CN.ftl
 @@ -312,8 +312,8 @@ Last30DaysCostFull = 近 30 天：${ "{:.2}" } • { "{}" } tokens
@@ -7487,7 +7487,7 @@ index 2b93a0e5..18fd77b9 100644
 +FloatBarExhaustedWeekdayTime = 显示星期而非日期
 +FloatBarExhaustedWeekdayTimeHelper = 重置在接下来一周内时，显示周一、周二、周三而不是日期。
 diff --git a/rust/src/locale/zh-TW.ftl b/rust/src/locale/zh-TW.ftl
-index a039e609..8689f2ac 100644
+index a039e609fc7e..8689f2acc7ea 100644
 --- a/rust/src/locale/zh-TW.ftl
 +++ b/rust/src/locale/zh-TW.ftl
 @@ -312,8 +312,8 @@ Last30DaysCostFull = 近 30 天：${ "{:.2}" } • { "{}" } tokens
@@ -7558,7 +7558,7 @@ index a039e609..8689f2ac 100644
 +FloatBarExhaustedWeekdayTime = 顯示星期而非日期
 +FloatBarExhaustedWeekdayTimeHelper = 重置落在未來一週內時，顯示週一、週二、週三而不是日期。
 diff --git a/rust/src/settings.rs b/rust/src/settings.rs
-index 3018958d..7275e0f8 100755
+index 3018958d635f..7275e0f898ee 100755
 --- a/rust/src/settings.rs
 +++ b/rust/src/settings.rs
 @@ -457,6 +457,17 @@ pub struct Settings {
@@ -7750,7 +7750,7 @@ index 3018958d..7275e0f8 100755
              claude_daily_routines_usage_visible: true,
              claude_allow_reading_claude_code_credentials: false,
 diff --git a/rust/src/settings/preferences_document.rs b/rust/src/settings/preferences_document.rs
-index e8060b15..8075c6fb 100644
+index e8060b15a05f..8075c6fb13e6 100644
 --- a/rust/src/settings/preferences_document.rs
 +++ b/rust/src/settings/preferences_document.rs
 @@ -142,6 +142,19 @@ const ALLOWED_PREFERENCES: &[(&str, Validator)] = &[
@@ -7806,7 +7806,7 @@ index e8060b15..8075c6fb 100644
      value
          .as_f64()
 diff --git a/rust/src/settings/raw.rs b/rust/src/settings/raw.rs
-index 77844bd5..6916776a 100644
+index 77844bd555e4..6916776ac38f 100644
 --- a/rust/src/settings/raw.rs
 +++ b/rust/src/settings/raw.rs
 @@ -344,6 +344,10 @@ pub(super) struct RawSettings {
@@ -7917,7 +7917,7 @@ index 77844bd5..6916776a 100644
              claude_daily_routines_usage_visible: raw.claude_daily_routines_usage_visible,
              claude_allow_reading_claude_code_credentials: raw
 diff --git a/rust/src/settings/tests.rs b/rust/src/settings/tests.rs
-index 9dfff5f5..2b4029b4 100644
+index 9dfff5f51ae4..2b4029b4a991 100644
 --- a/rust/src/settings/tests.rs
 +++ b/rust/src/settings/tests.rs
 @@ -36,6 +36,12 @@ fn test_settings_default() {

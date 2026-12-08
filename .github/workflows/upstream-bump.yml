@@ -1,0 +1,115 @@
+# Keeps one pull request open that moves the patch stack to the newest
+# upstream main, like a release-please release PR. Merging it publishes a
+# fork build (fork-release.yml). See docs/branches-and-releases.md.
+name: Upstream bump
+
+on:
+  schedule:
+    # Every day 03:17 Asia/Seoul
+    - cron: "17 3 * * *"
+      timezone: "Asia/Seoul"
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: Upstream commit, tag or branch to move to (default main)
+        required: false
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-bump
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_URL: https://github.com/nesszer/Win-CodexBar.git
+  BUMP_BRANCH: bot/upstream-bump
+  BOT_NAME: win-codexbar-bump[bot]
+  BOT_EMAIL: upstream-bump@users.noreply.github.com
+
+jobs:
+  bump:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      # A GitHub App token, so the pull request it opens runs fork-check.yml
+      # (pull requests opened with GITHUB_TOKEN start no workflows).
+      - name: Generate GitHub App token
+        id: token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ steps.token.outputs.token }}
+
+      - name: Fetch upstream
+        id: upstream
+        env:
+          REF: ${{ inputs.upstream_ref || 'main' }}
+        run: |
+          git fetch --no-tags "$UPSTREAM_URL" "$REF"
+          target=$(git rev-parse FETCH_HEAD^{commit})
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "short=${target:0:7}" >> "$GITHUB_OUTPUT"
+          # Upstream's base commit is needed for the changelog and patch context.
+          git fetch --no-tags "$UPSTREAM_URL" "$(cat fork/upstream-base)" || true
+
+      - name: Leave a hand-fixed bump branch alone
+        id: guard
+        run: |
+          if git fetch origin "$BUMP_BRANCH" 2>/dev/null; then
+            author=$(git log -1 --format=%an FETCH_HEAD)
+            if [ "$author" != "$BOT_NAME" ]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "::notice::$BUMP_BRANCH has a commit by $author; not overwriting it. Merge or close its PR first."
+            fi
+          fi
+
+      - name: Apply the patches to the new upstream
+        id: bump
+        if: steps.guard.outputs.skip != 'true'
+        run: |
+          set +e
+          scripts/bump-upstream.sh "${{ steps.upstream.outputs.target }}" "$RUNNER_TEMP/tree" "$RUNNER_TEMP/body.md"
+          status=$?
+          set -e
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/body.md" >> "$GITHUB_STEP_SUMMARY"
+          case $status in 0|2|3) ;; *) exit "$status" ;; esac
+
+      - name: Push the bump branch and open or update its pull request
+        if: steps.bump.outputs.status == '0' || steps.bump.outputs.status == '2'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          STATUS: ${{ steps.bump.outputs.status }}
+          SHORT: ${{ steps.upstream.outputs.short }}
+        run: |
+          git config user.name "$BOT_NAME"
+          git config user.email "$BOT_EMAIL"
+          git checkout -B "$BUMP_BRANCH"
+          if [ "$STATUS" = 0 ]; then
+            title="Bump upstream to $SHORT"
+            git add -A patches fork
+            git commit -q -m "$title"
+          else
+            title="Bump upstream to $SHORT (conflict)"
+            git commit -q --allow-empty -m "$title" -m "A patch does not apply; see the pull request."
+          fi
+          git push --force origin "$BUMP_BRANCH"
+
+          draft=false
+          [ "$STATUS" = 2 ] && draft=true
+          number=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=${GITHUB_REPOSITORY_OWNER}:$BUMP_BRANCH&state=open" --jq '.[0].number // empty')
+          if [ -z "$number" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls" -f title="$title" -f head="$BUMP_BRANCH" -f base=main \
+              -F body=@"$RUNNER_TEMP/body.md" -F draft="$draft" --jq .html_url
+          else
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f title="$title" \
+              -F body=@"$RUNNER_TEMP/body.md" --jq .html_url
+          fi

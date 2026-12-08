@@ -4,9 +4,14 @@
 #
 # Usage: apply-fork.sh <upstream-worktree> [--continue]
 # The worktree must be clean and checked out at the upstream commit to build.
-# On a patch conflict the script stops with `git am` still in progress. Resolve
-# the conflict there, `git add` the files, then rerun with --continue. Export
-# fixed patches back with format-patch (see README).
+#
+# On a patch conflict the script stops with `git am` still in progress and
+# exits 2. Resolve the conflict there, `git add` the files, then rerun with
+# --continue. scripts/export-patches.sh writes the fixed patches back.
+#
+# A patch that upstream already contains applies as an empty change. It is
+# skipped and listed in <git-dir>/fork-dropped, so the caller can delete it.
+# <git-dir>/fork-applied lists the applied patches in commit order.
 set -euo pipefail
 
 fork_dir=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,31 +23,47 @@ export GIT_COMMITTER_NAME="Win-CodexBar fork build"
 export GIT_COMMITTER_EMAIL="fork-build@users.noreply.github.com"
 
 cd "$target"
-base_file="$(git rev-parse --git-path fork-base)"
+state() { git rev-parse --git-path "fork-$1"; }
 if [ "$mode" = --continue ]; then
-  git am --keep-cr --continue
-  base=$(cat "$base_file")
+  base=$(cat "$(state base)")
+  if [ -n "$(git diff --cached --name-only)" ]; then
+    git am --keep-cr --continue
+    cat "$(state current)" >> "$(state applied)"
+  else
+    # The resolution left nothing to apply: upstream already has the change.
+    git am --skip
+    cat "$(state current)" >> "$(state dropped)"
+  fi
 else
   base=$(git rev-parse HEAD)
-  echo "$base" > "$base_file"
+  echo "$base" > "$(state base)"
+  : > "$(state applied)"
+  : > "$(state dropped)"
 fi
-done_count=$(git rev-list --count "$base..HEAD")
 
-index=0
 for patch in "$fork_dir"/patches/*.patch; do
-  name=$(basename "$patch")
-  index=$((index + 1))
-  if [ "$index" -le "$done_count" ]; then
+  name=$(basename "$patch" .patch)
+  if grep -qx "$name" "$(state applied)" "$(state dropped)" 2>/dev/null; then
     continue
   fi
+  echo "$name" > "$(state current)"
   export GIT_COMMITTER_DATE
   GIT_COMMITTER_DATE=$(sed -n 's/^Date: //p' "$patch" | head -1)
-  if ! git am --quiet --3way --keep-cr "$patch"; then
-    echo "::error::$name does not apply to $(git rev-parse --short HEAD^{commit} 2>/dev/null || echo upstream)" >&2
-    git diff --name-only --diff-filter=U | sed 's/^/  conflict: /' >&2
-    exit 1
+  if git am --quiet --3way --keep-cr "$patch" 2>"$(state am-log)"; then
+    echo "$name" >> "$(state applied)"
+    echo "applied $name"
+    continue
   fi
-  echo "applied $name"
+  if [ -z "$(git diff --name-only --diff-filter=U)" ] && git diff --cached --quiet; then
+    git am --skip
+    echo "$name" >> "$(state dropped)"
+    echo "dropped $name (upstream already has it)"
+    continue
+  fi
+  cat "$(state am-log)" >&2
+  echo "::error::$name does not apply to $(git rev-parse --short HEAD)" >&2
+  git diff --name-only --diff-filter=U | sed 's/^/  conflict: /' >&2
+  exit 2
 done
 
 grep -v -e '^#' -e '^$' "$fork_dir/fork/delete-paths.txt" | while IFS= read -r spec; do

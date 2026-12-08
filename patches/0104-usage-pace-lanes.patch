@@ -61,7 +61,7 @@ and monthly lanes. Pushed usage updates also drop hidden Codex Spark rows.
  create mode 100644 apps/desktop-tauri/src/lib/paceAux.ts
 
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge.rs b/apps/desktop-tauri/src-tauri/src/commands/bridge.rs
-index 10696437..05acf3b9 100644
+index 106964378cbb..05acf3b9fefe 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge.rs
 @@ -272,6 +272,12 @@ pub struct PaceSnapshot {
@@ -183,7 +183,7 @@ index 10696437..05acf3b9 100644
              account_organization: usage.account_organization.clone(),
              tray_status_label: None,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json
-index b0490062..b9c0a91a 100644
+index b0490062d289..b9c0a91a72ba 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_empty.json
 @@ -29,8 +29,13 @@
@@ -201,7 +201,7 @@ index b0490062..b9c0a91a 100644
    "errorState": null,
    "dashboardUrl": null,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json
-index 2fd8615d..736df9a1 100644
+index 2fd8615d57da..736df9a1fe54 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/provider_detail_full.json
 @@ -148,6 +148,9 @@
@@ -233,7 +233,7 @@ index 2fd8615d..736df9a1 100644
    "errorState": "expiredSession",
    "dashboardUrl": "https://example.com/dashboard",
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json
-index 16d5c47f..15d922dc 100644
+index 16d5c47f76fc..15d922dc0be5 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_default.json
 @@ -35,6 +35,8 @@
@@ -246,7 +246,7 @@ index 16d5c47f..15d922dc 100644
    "trayStatusLabel": null,
    "fetchDurationMs": null,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json
-index f24e3465..af7fc771 100644
+index f24e34652e9e..af7fc771fa68 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_presentation_full.json
 @@ -246,12 +246,16 @@
@@ -267,7 +267,7 @@ index f24e3465..af7fc771 100644
    "accountOrganization": "Acme",
    "trayStatusLabel": "25% used",
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json
-index 9e4c6da2..b7fefad3 100644
+index 9e4c6da25cbb..b7fefad345e6 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_default.json
 @@ -35,6 +35,8 @@
@@ -280,7 +280,7 @@ index 9e4c6da2..b7fefad3 100644
    "trayStatusLabel": null,
    "fetchDurationMs": null,
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json
-index 963ce8fd..8adedee8 100644
+index 963ce8fd316c..8adedee8ff78 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/usage_snapshot_full.json
 @@ -246,12 +246,16 @@
@@ -301,7 +301,7 @@ index 963ce8fd..8adedee8 100644
    "accountOrganization": "Acme",
    "trayStatusLabel": "25% used",
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs b/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs
-index 52d2b188..e8778595 100644
+index 52d2b188a26a..e87785952cf2 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/bridge/wire_shape_tests.rs
 @@ -133,10 +133,14 @@ fn full_snapshot() -> ProviderUsageSnapshot {
@@ -320,7 +320,7 @@ index 52d2b188..e8778595 100644
          account_organization: Some("Acme".to_string()),
          tray_status_label: Some("25% used".to_string()),
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs b/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs
-index 17388f13..3b35cbc4 100644
+index 17388f13f600..3b35cbc45e6f 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/provider_detail.rs
 @@ -58,6 +58,10 @@ pub struct ProviderDetail {
@@ -384,7 +384,7 @@ index 17388f13..3b35cbc4 100644
          // Shown verbatim behind "Show details"; redact again so every cache
          // path (refresh, seed, restore) reaches the pane scrubbed.
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs b/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs
-index 9ed95b59..d51fba47 100644
+index 9ed95b59c974..d51fba47dcb1 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/providers_wire_shape_tests.rs
 @@ -83,9 +83,14 @@ fn empty_provider_detail() -> ProviderDetail {
@@ -431,7 +431,7 @@ index 9ed95b59..d51fba47 100644
          error_state: Some(ProviderStateKind::ExpiredSession),
          dashboard_url: Some("https://example.com/dashboard".to_string()),
 diff --git a/apps/desktop-tauri/src-tauri/src/events.rs b/apps/desktop-tauri/src-tauri/src/events.rs
-index 67334632..75a460ab 100644
+index 673346329f36..75a460ab88a3 100644
 --- a/apps/desktop-tauri/src-tauri/src/events.rs
 +++ b/apps/desktop-tauri/src-tauri/src/events.rs
 @@ -147,8 +147,12 @@ pub fn emit_surface_mode_changed(
@@ -450,7 +450,7 @@ index 67334632..75a460ab 100644
  }
  
 diff --git a/apps/desktop-tauri/src/components/MenuCard.test.tsx b/apps/desktop-tauri/src/components/MenuCard.test.tsx
-index 131c6bad..2bf2aee4 100644
+index 131c6bad45d6..2bf2aee409f6 100644
 --- a/apps/desktop-tauri/src/components/MenuCard.test.tsx
 +++ b/apps/desktop-tauri/src/components/MenuCard.test.tsx
 @@ -89,6 +89,8 @@ function provider(
@@ -537,7 +537,7 @@ index 131c6bad..2bf2aee4 100644
      const snapshot = provider(null, 37);
      snapshot.primary.resetsAt = new Date(Date.now() + 90 * 60 * 1000).toISOString();
 diff --git a/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx b/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx
-index d0d27cda..a0bb5a5d 100644
+index d0d27cda0b88..a0bb5a5d7bea 100644
 --- a/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx
 +++ b/apps/desktop-tauri/src/components/MenuCardOpenAIUsage.test.tsx
 @@ -95,6 +95,8 @@ function snapshot(
@@ -550,7 +550,7 @@ index d0d27cda..a0bb5a5d 100644
      trayStatusLabel: null,
      fetchDurationMs: null,
 diff --git a/apps/desktop-tauri/src/i18n/keyGroups/core.ts b/apps/desktop-tauri/src/i18n/keyGroups/core.ts
-index 67e93d69..51bd220f 100644
+index 67e93d69f433..51bd220f84f9 100644
 --- a/apps/desktop-tauri/src/i18n/keyGroups/core.ts
 +++ b/apps/desktop-tauri/src/i18n/keyGroups/core.ts
 @@ -1001,6 +1001,9 @@ export const CORE_LOCALE_KEYS = [
@@ -564,7 +564,7 @@ index 67e93d69..51bd220f 100644
    "ApiSpendTitle",
    "PayAsYouGoTitle",
 diff --git a/apps/desktop-tauri/src/lib/accountMenuRow.test.ts b/apps/desktop-tauri/src/lib/accountMenuRow.test.ts
-index 45a672a0..8a5d3bb4 100644
+index 45a672a0e7ed..8a5d3bb44178 100644
 --- a/apps/desktop-tauri/src/lib/accountMenuRow.test.ts
 +++ b/apps/desktop-tauri/src/lib/accountMenuRow.test.ts
 @@ -45,6 +45,8 @@ function snapshot(overrides: Partial<ProviderUsageSnapshot>): ProviderUsageSnaps
@@ -577,7 +577,7 @@ index 45a672a0..8a5d3bb4 100644
      trayStatusLabel: null,
      ...overrides,
 diff --git a/apps/desktop-tauri/src/lib/formatEta.ts b/apps/desktop-tauri/src/lib/formatEta.ts
-index a413e8ba..ffa385c5 100644
+index a413e8badfb4..ffa385c54a8f 100644
 --- a/apps/desktop-tauri/src/lib/formatEta.ts
 +++ b/apps/desktop-tauri/src/lib/formatEta.ts
 @@ -8,3 +8,21 @@ export function formatEta(seconds: number): string {
@@ -603,7 +603,7 @@ index a413e8ba..ffa385c5 100644
 +  return restHours === 0 ? `${days}d` : `${days}d ${restHours}h`;
 +}
 diff --git a/apps/desktop-tauri/src/lib/overviewAccountRows.ts b/apps/desktop-tauri/src/lib/overviewAccountRows.ts
-index a3024326..9438f960 100644
+index a30243263c53..9438f9606a06 100644
 --- a/apps/desktop-tauri/src/lib/overviewAccountRows.ts
 +++ b/apps/desktop-tauri/src/lib/overviewAccountRows.ts
 @@ -199,6 +199,8 @@ function codexAccountOverviewSnapshot(
@@ -626,7 +626,7 @@ index a3024326..9438f960 100644
      primaryLabel: null,
 diff --git a/apps/desktop-tauri/src/lib/paceAux.test.ts b/apps/desktop-tauri/src/lib/paceAux.test.ts
 new file mode 100644
-index 00000000..38d579b5
+index 000000000000..38d579b5c49d
 --- /dev/null
 +++ b/apps/desktop-tauri/src/lib/paceAux.test.ts
 @@ -0,0 +1,93 @@
@@ -725,7 +725,7 @@ index 00000000..38d579b5
 +});
 diff --git a/apps/desktop-tauri/src/lib/paceAux.ts b/apps/desktop-tauri/src/lib/paceAux.ts
 new file mode 100644
-index 00000000..0d4e8dc9
+index 000000000000..0d4e8dc93953
 --- /dev/null
 +++ b/apps/desktop-tauri/src/lib/paceAux.ts
 @@ -0,0 +1,83 @@
@@ -813,7 +813,7 @@ index 00000000..0d4e8dc9
 +  return parts.join(" / ");
 +}
 diff --git a/apps/desktop-tauri/src/lib/trayProviders.ts b/apps/desktop-tauri/src/lib/trayProviders.ts
-index 4bb4e797..3a66b01f 100644
+index 4bb4e7971f07..3a66b01f89af 100644
 --- a/apps/desktop-tauri/src/lib/trayProviders.ts
 +++ b/apps/desktop-tauri/src/lib/trayProviders.ts
 @@ -91,6 +91,8 @@ export function providerPlaceholder(
@@ -826,7 +826,7 @@ index 4bb4e797..3a66b01f 100644
      trayStatusLabel: null,
      fetchDurationMs: null,
 diff --git a/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts b/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts
-index 8d1df5df..1fc50f2f 100644
+index 8d1df5df3cf8..1fc50f2f4d95 100644
 --- a/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts
 +++ b/apps/desktop-tauri/src/proof/fixtures/bridgeData.ts
 @@ -115,6 +115,11 @@ export function providerDetail(
@@ -842,7 +842,7 @@ index 8d1df5df..1fc50f2f 100644
      pace: snapshot?.pace ?? null,
      lastError: snapshot?.error ?? null,
 diff --git a/apps/desktop-tauri/src/proof/fixtures/common.ts b/apps/desktop-tauri/src/proof/fixtures/common.ts
-index 67a362bb..12e26e96 100644
+index 67a362bbaa63..12e26e963ba6 100644
 --- a/apps/desktop-tauri/src/proof/fixtures/common.ts
 +++ b/apps/desktop-tauri/src/proof/fixtures/common.ts
 @@ -78,6 +78,8 @@ export function providerSnapshot(
@@ -855,7 +855,7 @@ index 67a362bb..12e26e96 100644
      trayStatusLabel: null,
      fetchDurationMs: 420,
 diff --git a/apps/desktop-tauri/src/proof/fixtures/scenarios.ts b/apps/desktop-tauri/src/proof/fixtures/scenarios.ts
-index e8a15f9b..e9e27687 100644
+index e8a15f9b109e..e9e276877ae5 100644
 --- a/apps/desktop-tauri/src/proof/fixtures/scenarios.ts
 +++ b/apps/desktop-tauri/src/proof/fixtures/scenarios.ts
 @@ -170,6 +170,8 @@ function codexSnapshot(now: Date, email: string): ProviderUsageSnapshot {
@@ -868,7 +868,7 @@ index e8a15f9b..e9e27687 100644
          stage: "slightly_behind",
          deltaPercent: 4,
 diff --git a/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx b/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
-index 4b5bc555..a8ec5a7c 100644
+index 4b5bc5555952..a8ec5a7c4b61 100644
 --- a/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/TrayPanel.test.tsx
 @@ -128,6 +128,8 @@ function provider(id: string, displayName: string, used = 20): ProviderUsageSnap
@@ -881,7 +881,7 @@ index 4b5bc555..a8ec5a7c 100644
      trayStatusLabel: null,
      fetchDurationMs: null,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx
-index f4ffbf21..eda78e41 100644
+index f4ffbf211a6c..eda78e415245 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/ProviderDetailPane.test.tsx
 @@ -125,6 +125,11 @@ function detail(id: string, extra: Partial<ProviderDetail> = {}): ProviderDetail
@@ -897,7 +897,7 @@ index f4ffbf21..eda78e41 100644
      pace: null,
      lastError: null,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts
-index 2cf14e9d..a994fba4 100644
+index 2cf14e9d032a..a994fba45d0d 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailFormat.test.ts
 @@ -40,6 +40,11 @@ function baseDetail(over: Partial<ProviderDetail> = {}): ProviderDetail {
@@ -913,7 +913,7 @@ index 2cf14e9d..a994fba4 100644
      pace: null,
      lastError: null,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts
-index 639cc4c8..24e936ec 100644
+index 639cc4c83f53..24e936ec5816 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/providerDetailPaneState.test.ts
 @@ -47,6 +47,11 @@ function baseDetail(id = "claude"): ProviderDetail {
@@ -929,7 +929,7 @@ index 639cc4c8..24e936ec 100644
      pace: null,
      lastError: null,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx
-index 7a6e506f..76262fb9 100644
+index 7a6e506faf28..76262fb992d0 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/MenuBarMetricSection.test.tsx
 @@ -39,6 +39,11 @@ function provider(extra = true): ProviderDetail {
@@ -945,7 +945,7 @@ index 7a6e506f..76262fb9 100644
      pace: null,
      lastError: null,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx
-index e77dc233..2937cef1 100644
+index e77dc233e890..2937cef14081 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageDetailsSection.test.tsx
 @@ -151,6 +151,8 @@ describe("UsageDetailsSection", () => {
@@ -967,7 +967,7 @@ index e77dc233..2937cef1 100644
            stage: deltaPercent < 0 ? "behind" : "ahead",
            deltaPercent,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx
-index 3f74e7e0..4682bf1b 100644
+index 3f74e7e0347b..4682bf1b16fe 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageItemVisibilitySection.test.tsx
 @@ -38,6 +38,11 @@ function provider(): ProviderDetail {
@@ -983,7 +983,7 @@ index 3f74e7e0..4682bf1b 100644
      pace: null,
      lastError: null,
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx
-index e813e1a9..6dd36338 100644
+index e813e1a98a85..6dd36338f8e9 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSection.test.tsx
 @@ -56,6 +56,11 @@ function provider(): ProviderDetail {
@@ -999,7 +999,7 @@ index e813e1a9..6dd36338 100644
      pace: null,
      lastError: null,
 diff --git a/apps/desktop-tauri/src/test/fixtures.ts b/apps/desktop-tauri/src/test/fixtures.ts
-index afc9dd5a..e4cc77a4 100644
+index afc9dd5a8375..e4cc77a4d67e 100644
 --- a/apps/desktop-tauri/src/test/fixtures.ts
 +++ b/apps/desktop-tauri/src/test/fixtures.ts
 @@ -188,6 +188,8 @@ export function makeUsageSnapshot(
@@ -1012,7 +1012,7 @@ index afc9dd5a..e4cc77a4 100644
      trayStatusLabel: null,
      primaryLabel: null,
 diff --git a/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts b/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts
-index 4793574e..c5faa9af 100644
+index 4793574e3577..c5faa9af0d89 100644
 --- a/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts
 +++ b/apps/desktop-tauri/src/types/generated/PaceSnapshot.ts
 @@ -5,6 +5,14 @@ import type { MonthlyLimitBlockSnapshot } from "./MonthlyLimitBlockSnapshot";
@@ -1031,7 +1031,7 @@ index 4793574e..c5faa9af 100644
   * Block of the window this pace comes from (upstream hides its pace).
   */
 diff --git a/apps/desktop-tauri/src/types/generated/ProviderDetail.ts b/apps/desktop-tauri/src/types/generated/ProviderDetail.ts
-index f32dcdf7..50bff75b 100644
+index f32dcdf7aae1..50bff75bb9bb 100644
 --- a/apps/desktop-tauri/src/types/generated/ProviderDetail.ts
 +++ b/apps/desktop-tauri/src/types/generated/ProviderDetail.ts
 @@ -58,11 +58,23 @@ primaryMetricLabel: string | null, extraRateWindows: Array<NamedRateWindowSnapsh
@@ -1061,7 +1061,7 @@ index f32dcdf7..50bff75b 100644
   * Backend-classified availability state for the latest refresh.
   */
 diff --git a/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts b/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts
-index c82faf03..1ba5b4fe 100644
+index c82faf03fa24..1ba5b4fee757 100644
 --- a/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts
 +++ b/apps/desktop-tauri/src/types/generated/ProviderUsagePresentationSnapshot.ts
 @@ -43,6 +43,15 @@ paceAuthoritative?: boolean,
@@ -1081,7 +1081,7 @@ index c82faf03..1ba5b4fe 100644
   * The card shows a cached reading because the latest quota refresh failed.
   * Sent only when true, so fresh snapshots keep the same wire shape.
 diff --git a/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts b/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts
-index 22e32e8c..52e3fdcd 100644
+index 22e32e8c1484..52e3fdcd02fb 100644
 --- a/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts
 +++ b/apps/desktop-tauri/src/types/generated/ProviderUsageSnapshot.ts
 @@ -43,6 +43,15 @@ paceAuthoritative?: boolean,
@@ -1101,7 +1101,7 @@ index 22e32e8c..52e3fdcd 100644
   * The card shows a cached reading because the latest quota refresh failed.
   * Sent only when true, so fresh snapshots keep the same wire shape.
 diff --git a/rust/src/cli/serve/dashboard/snapshot.rs b/rust/src/cli/serve/dashboard/snapshot.rs
-index b0a08c3b..eaf8e12b 100644
+index b0a08c3b05cd..eaf8e12b0016 100644
 --- a/rust/src/cli/serve/dashboard/snapshot.rs
 +++ b/rust/src/cli/serve/dashboard/snapshot.rs
 @@ -200,6 +200,10 @@ pub struct PacePayload {
@@ -1125,7 +1125,7 @@ index b0a08c3b..eaf8e12b 100644
  }
  
 diff --git a/rust/src/cli/usage/render.rs b/rust/src/cli/usage/render.rs
-index cd3a7280..cd889c4a 100644
+index cd3a7280d27e..cd889c4aaf8b 100644
 --- a/rust/src/cli/usage/render.rs
 +++ b/rust/src/cli/usage/render.rs
 @@ -151,6 +151,8 @@ fn pace_json(pace: UsagePace) -> serde_json::Value {
@@ -1138,7 +1138,7 @@ index cd3a7280..cd889c4a 100644
  }
  
 diff --git a/rust/src/core/usage_pace.rs b/rust/src/core/usage_pace.rs
-index 0ae4d7d9..308ac431 100755
+index 0ae4d7d9f648..308ac4313b16 100755
 --- a/rust/src/core/usage_pace.rs
 +++ b/rust/src/core/usage_pace.rs
 @@ -65,6 +65,11 @@ pub struct UsagePace {
@@ -1184,7 +1184,7 @@ index 0ae4d7d9..308ac431 100755
      /// calendar injected so the results do not depend on the machine.
      mod daily_target {
 diff --git a/rust/src/locale.rs b/rust/src/locale.rs
-index 72a0267b..0736507f 100644
+index 72a0267bbdb5..0736507fa23f 100644
 --- a/rust/src/locale.rs
 +++ b/rust/src/locale.rs
 @@ -1284,6 +1284,9 @@ locale_keys! {
@@ -1198,7 +1198,7 @@ index 72a0267b..0736507f 100644
      ApiSpendTitle,
      PayAsYouGoTitle,
 diff --git a/rust/src/locale/en-US.ftl b/rust/src/locale/en-US.ftl
-index 16beef40..8e39b54c 100644
+index 16beef40646f..8e39b54c50f1 100644
 --- a/rust/src/locale/en-US.ftl
 +++ b/rust/src/locale/en-US.ftl
 @@ -814,6 +814,9 @@ DetailPaceBehind = Behind
@@ -1212,7 +1212,7 @@ index 16beef40..8e39b54c 100644
  ApiSpendTitle = API spend
  PayAsYouGoTitle = Pay-as-you-go
 diff --git a/rust/src/locale/es-MX.ftl b/rust/src/locale/es-MX.ftl
-index 755e5480..0581e3bc 100644
+index 755e5480fb01..0581e3bc36cd 100644
 --- a/rust/src/locale/es-MX.ftl
 +++ b/rust/src/locale/es-MX.ftl
 @@ -836,6 +836,9 @@ DetailPaceBehind = Atrasado
@@ -1226,7 +1226,7 @@ index 755e5480..0581e3bc 100644
  ApiSpendTitle = Gasto de API
  PayAsYouGoTitle = Facturación de pago por uso
 diff --git a/rust/src/locale/ja-JP.ftl b/rust/src/locale/ja-JP.ftl
-index 1cd29c22..be18e028 100644
+index 1cd29c22425e..be18e028e8c5 100644
 --- a/rust/src/locale/ja-JP.ftl
 +++ b/rust/src/locale/ja-JP.ftl
 @@ -778,6 +778,9 @@ DetailPaceBehind = 遅れ
@@ -1240,7 +1240,7 @@ index 1cd29c22..be18e028 100644
  ApiSpendTitle = API 費用
  PayAsYouGoTitle = 従量課金制
 diff --git a/rust/src/locale/ko-KR.ftl b/rust/src/locale/ko-KR.ftl
-index 31a84fd1..0d790e44 100644
+index 31a84fd1c293..0d790e44e00a 100644
 --- a/rust/src/locale/ko-KR.ftl
 +++ b/rust/src/locale/ko-KR.ftl
 @@ -836,6 +836,9 @@ DetailPaceBehind = 느림
@@ -1254,7 +1254,7 @@ index 31a84fd1..0d790e44 100644
  ApiSpendTitle = API 비용
  PayAsYouGoTitle = 종량제 청구
 diff --git a/rust/src/locale/ru-RU.ftl b/rust/src/locale/ru-RU.ftl
-index 81a102ed..52a2ced8 100644
+index 81a102ed6e86..52a2ced8db31 100644
 --- a/rust/src/locale/ru-RU.ftl
 +++ b/rust/src/locale/ru-RU.ftl
 @@ -814,6 +814,9 @@ DetailPaceBehind = позади
@@ -1268,7 +1268,7 @@ index 81a102ed..52a2ced8 100644
  ApiSpendTitle = Расходы на API
  PayAsYouGoTitle = Оплата по факту использования
 diff --git a/rust/src/locale/tr-TR.ftl b/rust/src/locale/tr-TR.ftl
-index 6e7f4371..b1380e3f 100644
+index 6e7f43712916..b1380e3faf24 100644
 --- a/rust/src/locale/tr-TR.ftl
 +++ b/rust/src/locale/tr-TR.ftl
 @@ -814,6 +814,9 @@ DetailPaceBehind = Geride
@@ -1282,7 +1282,7 @@ index 6e7f4371..b1380e3f 100644
  ApiSpendTitle = API harcaması
  PayAsYouGoTitle = Kullandıkça öde faturalandırması
 diff --git a/rust/src/locale/zh-CN.ftl b/rust/src/locale/zh-CN.ftl
-index 10695bd7..2b93a0e5 100644
+index 10695bd76b8f..2b93a0e5a264 100644
 --- a/rust/src/locale/zh-CN.ftl
 +++ b/rust/src/locale/zh-CN.ftl
 @@ -778,6 +778,9 @@ DetailPaceBehind = 落后
@@ -1296,7 +1296,7 @@ index 10695bd7..2b93a0e5 100644
  ApiSpendTitle = API 花费
  PayAsYouGoTitle = 按量付费计费
 diff --git a/rust/src/locale/zh-TW.ftl b/rust/src/locale/zh-TW.ftl
-index 6b940656..a039e609 100644
+index 6b9406560d66..a039e609fc7e 100644
 --- a/rust/src/locale/zh-TW.ftl
 +++ b/rust/src/locale/zh-TW.ftl
 @@ -778,6 +778,9 @@ DetailPaceBehind = 落後
@@ -1310,7 +1310,7 @@ index 6b940656..a039e609 100644
  ApiSpendTitle = API 花費
  PayAsYouGoTitle = 依用量計費
 diff --git a/rust/src/notifications/tests.rs b/rust/src/notifications/tests.rs
-index ef4b53da..64932ff7 100644
+index ef4b53dabeb6..64932ff7fae5 100644
 --- a/rust/src/notifications/tests.rs
 +++ b/rust/src/notifications/tests.rs
 @@ -92,6 +92,8 @@ fn pace(will_last_to_reset: bool, eta_seconds: Option<f64>) -> UsagePace {

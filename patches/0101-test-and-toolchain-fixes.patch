@@ -13,7 +13,7 @@ Windows-only Codex desktop restart test dropped as flaky.
  4 files changed, 6 insertions(+), 183 deletions(-)
 
 diff --git a/rust/src/codex_accounts/codex_desktop.rs b/rust/src/codex_accounts/codex_desktop.rs
-index e4a0527b..69b3de23 100644
+index e4a0527b67c1..69b3de23380a 100644
 --- a/rust/src/codex_accounts/codex_desktop.rs
 +++ b/rust/src/codex_accounts/codex_desktop.rs
 @@ -334,176 +334,6 @@ mod tests {
@@ -194,7 +194,7 @@ index e4a0527b..69b3de23 100644
      fn build_restart_script_includes_restart_flow() {
          let script = build_restart_script(1.25, None, None, None);
 diff --git a/rust/src/providers/claude/cli_reset.rs b/rust/src/providers/claude/cli_reset.rs
-index f972c3ce..6802b243 100644
+index f972c3ce0818..6802b2436afe 100644
 --- a/rust/src/providers/claude/cli_reset.rs
 +++ b/rust/src/providers/claude/cli_reset.rs
 @@ -287,16 +287,10 @@ fn parse_claude_hour(
@@ -219,7 +219,7 @@ index f972c3ce..6802b243 100644
          None if hour > 23 => return None,
          None => {}
 diff --git a/rust/src/providers/grok/accounts/refresh.rs b/rust/src/providers/grok/accounts/refresh.rs
-index 8982c6ea..92f6f5f1 100644
+index 8982c6ea81ee..92f6f5f12135 100644
 --- a/rust/src/providers/grok/accounts/refresh.rs
 +++ b/rust/src/providers/grok/accounts/refresh.rs
 @@ -59,8 +59,7 @@ impl AccountManager {
@@ -233,7 +233,7 @@ index 8982c6ea..92f6f5f1 100644
          }
          let refresh = text_field(entry.value(), "refresh_token")
 diff --git a/rust/src/providers/jetbrains/quota.rs b/rust/src/providers/jetbrains/quota.rs
-index d1a5734e..b7e24b8b 100644
+index d1a5734e5460..b7e24b8bf030 100644
 --- a/rust/src/providers/jetbrains/quota.rs
 +++ b/rust/src/providers/jetbrains/quota.rs
 @@ -21,7 +21,7 @@ impl QuotaInfo {

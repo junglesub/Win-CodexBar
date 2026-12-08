@@ -19,7 +19,7 @@ Claude-Session: https://claude.ai/code/session_01JYUCUBkcwD8mwbjrqJvjA9
  4 files changed, 36 insertions(+), 1 deletion(-)
 
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs b/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs
-index 081e1bc5..d8a9f6c3 100644
+index 081e1bc5cdfa..d8a9f6c3a735 100644
 --- a/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs
 +++ b/apps/desktop-tauri/src-tauri/src/commands/fetch_context_tests.rs
 @@ -572,6 +572,23 @@ fn fetch_context_resolves_each_case() {
@@ -47,7 +47,7 @@ index 081e1bc5..d8a9f6c3 100644
              "fetch_context_claude_manual_cookie_beats_active_oauth_token_account",
              ProviderId::Claude,
 diff --git a/rust/src/core/fetch_context_builder.rs b/rust/src/core/fetch_context_builder.rs
-index 27f5c440..8ad1b621 100644
+index 27f5c4408771..8ad1b62105a2 100644
 --- a/rust/src/core/fetch_context_builder.rs
 +++ b/rust/src/core/fetch_context_builder.rs
 @@ -18,6 +18,15 @@ pub fn build_fetch_context(
@@ -75,7 +75,7 @@ index 27f5c440..8ad1b621 100644
      // Selected token-account key overrides a stored provider apiKey (upstream #2271 / #1183).
      let api_key = active_token_api_key.clone().or(stored_api_key);
 diff --git a/rust/src/core/provider/traits.rs b/rust/src/core/provider/traits.rs
-index 70420708..02b4d78a 100644
+index 70420708676c..02b4d78a37f2 100644
 --- a/rust/src/core/provider/traits.rs
 +++ b/rust/src/core/provider/traits.rs
 @@ -97,6 +97,12 @@ pub trait Provider: Send + Sync {
@@ -92,7 +92,7 @@ index 70420708..02b4d78a 100644
      ///
      /// The shell normally maps a token account with an environment override to
 diff --git a/rust/src/providers/claude/mod.rs b/rust/src/providers/claude/mod.rs
-index e881ea33..c71ee6ce 100755
+index e881ea3347cd..c71ee6ce0bd6 100755
 --- a/rust/src/providers/claude/mod.rs
 +++ b/rust/src/providers/claude/mod.rs
 @@ -388,6 +388,10 @@ impl Provider for ClaudeProvider {
