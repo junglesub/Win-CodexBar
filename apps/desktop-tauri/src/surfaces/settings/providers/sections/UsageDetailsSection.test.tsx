@@ -151,6 +151,8 @@ describe("UsageDetailsSection", () => {
             estimatedWindowsToExhaustWeekly: 2.5,
           } as ProviderUsageSnapshot["sessionEquivalentForecast"],
           pace: {
+            elapsedSeconds: 0,
+            resetsInSeconds: 0,
             monthlyLimitBlock: null,
             stage: "ahead",
             deltaPercent: 12.5,
@@ -173,6 +175,8 @@ describe("UsageDetailsSection", () => {
     const pacedSnapshot = (deltaPercent: number) =>
       snapshot({
         pace: {
+          elapsedSeconds: 0,
+          resetsInSeconds: 0,
           monthlyLimitBlock: null,
           stage: deltaPercent < 0 ? "behind" : "ahead",
           deltaPercent,
