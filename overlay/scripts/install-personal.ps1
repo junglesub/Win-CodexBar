@@ -84,7 +84,7 @@ function Invoke-PersonalInstaller {
         throw 'This installer must run on Windows.'
     }
 
-    $releaseUri = 'https://api.github.com/repos/junglesub/Win-CodexBar/releases/tags/personal-latest'
+    $releaseUri = 'https://api.github.com/repos/junglesub/Win-CodexBar-patched/releases/tags/personal-latest'
     $release = Invoke-RestMethod -Uri $releaseUri `
         -Headers @{ 'User-Agent' = 'Win-CodexBar-personal-installer' } `
         -UseBasicParsing -ErrorAction Stop

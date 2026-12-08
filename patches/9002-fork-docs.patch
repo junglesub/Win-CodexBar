@@ -26,7 +26,7 @@ Fork-specific README, architecture, configuration and CI documentation.
  18 files changed, 615 insertions(+), 854 deletions(-)
 
 diff --git a/AGENTS.md b/AGENTS.md
-index c83596eab978..04ac41b60d57 100755
+index c83596eab978..45d74d47b180 100755
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -2,6 +2,14 @@
@@ -35,10 +35,10 @@ index c83596eab978..04ac41b60d57 100755
  
 +## This fork
 +
-+This tree is `junglesub/Win-CodexBar`: upstream `nesszer/Win-CodexBar` plus the fork's patches. Where this file and the fork differ, the fork wins:
++This tree is `junglesub/Win-CodexBar-patched`: upstream `nesszer/Win-CodexBar` plus the fork's patches. Where this file and the fork differ, the fork wins:
 +
 +- CI and releases: the CircleCI, Blacksmith and interaction-guard setup below is upstream's. This fork has none of it. Its hosted check is `.github/workflows/pr-check.yml` on GitHub-hosted Windows, and `.github/workflows/personal-release.yml` publishes the rolling `personal-latest` prerelease. See `CONTEXT.md` and `docs/release/ci-cd.md`.
-+- GitHub writes: `scripts/gh-safe.sh` is bound to `junglesub/Win-CodexBar`. Treat `nesszer/Win-CodexBar` and `steipete/CodexBar` as read-only unless the user asks for a write there in the current task.
++- GitHub writes: `scripts/gh-safe.sh` is bound to `junglesub/Win-CodexBar-patched`. Treat `nesszer/Win-CodexBar` and `steipete/CodexBar` as read-only unless the user asks for a write there in the current task.
 +- Product rules the fork keeps on every upstream update (Float Bar three-slot display, Antigravity without remote OAuth, the `personal-latest` updater) are in `docs/personal/commits-after-main.md`.
 +
  ## How to use this file
@@ -177,7 +177,7 @@ index 04ff11a49991..1c9399be4dc3 100644
 +Canonical `vX.Y.Z` releases remain independent of this rolling personal update
 +channel.
 diff --git a/README.md b/README.md
-index 43d9ffa7554f..bfedf18c188b 100755
+index 43d9ffa7554f..dcb7655cb49d 100755
 --- a/README.md
 +++ b/README.md
 @@ -1,269 +1,156 @@
@@ -188,9 +188,9 @@ index 43d9ffa7554f..bfedf18c188b 100755
 +A Windows floating bar and system tray monitor for 56+ AI coding assistant quotas.
  
 -Win-CodexBar is a Windows tray app that shows how much of your AI coding-tool quota you have used, without opening each provider's dashboard. It is a Windows port of [CodexBar](https://github.com/steipete/CodexBar) for macOS. The app is a Tauri 2 and React shell on top of shared Rust provider code.
-+[Website](https://junglesub.github.io/Win-CodexBar/) ·
-+[Personal release](https://github.com/junglesub/Win-CodexBar/releases/tag/personal-latest) ·
-+[Repository](https://github.com/junglesub/Win-CodexBar) ·
++[Website](https://junglesub.github.io/Win-CodexBar-patched/) ·
++[Personal release](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest) ·
++[Repository](https://github.com/junglesub/Win-CodexBar-patched) ·
 +[Windows upstream](https://github.com/nesszer/Win-CodexBar) ·
 +[Original macOS project](https://github.com/steipete/CodexBar)
  
@@ -426,12 +426,12 @@ index 43d9ffa7554f..bfedf18c188b 100755
 -
 -</details>
 +```powershell
-+irm https://raw.githubusercontent.com/junglesub/Win-CodexBar/personal/scripts/install-personal.ps1 | iex
++irm https://raw.githubusercontent.com/junglesub/Win-CodexBar-patched/main/overlay/scripts/install-personal.ps1 | iex
 +```
  
 -[docs/PROVIDERS.md](docs/PROVIDERS.md) explains how providers fetch data, which windows get pace, and the details of individual providers.
 +For manual installation, download either `CodexBar-*-Setup.exe` or the portable
-+`.exe` from the [personal release](https://github.com/junglesub/Win-CodexBar/releases/tag/personal-latest).
++`.exe` from the [personal release](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest).
 +Setup includes the desktop app, CLI, and runtime bootstrappers. Portable is one
 +desktop executable and expects WebView2 and the VC++ runtime to already exist.
  
@@ -468,7 +468,7 @@ index 43d9ffa7554f..bfedf18c188b 100755
  
  ```powershell
 -git clone https://github.com/nesszer/Win-CodexBar.git
-+git clone --branch personal https://github.com/junglesub/Win-CodexBar.git
++git clone --branch personal https://github.com/junglesub/Win-CodexBar-patched.git
  cd Win-CodexBar
 +
 +nvm install 24
@@ -562,13 +562,13 @@ index 43d9ffa7554f..bfedf18c188b 100755
  
 -## License
 +For providers, authentication, configuration, CLI usage, building, and full
-+documentation, see [junglesub/Win-CodexBar](https://github.com/junglesub/Win-CodexBar).
++documentation, see [junglesub/Win-CodexBar-patched](https://github.com/junglesub/Win-CodexBar-patched).
 +This fork builds on the Windows port by [nesszer/Win-CodexBar](https://github.com/nesszer/Win-CodexBar),
 +originally created for macOS by [steipete/CodexBar](https://github.com/steipete/CodexBar).
  
 -MIT, same as the original CodexBar.
 +GitHub Actions release builds check the rolling
-+[personal release](https://github.com/junglesub/Win-CodexBar/releases/tag/personal-latest)
++[personal release](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest)
 +and can download and install a newer build. Local development builds skip update checks.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index ddeab8bbf48e..2e4afbaad192 100644
@@ -609,7 +609,7 @@ index 3b35fbddc419..2e0de0e1d79b 100644
  
  The upstream macOS docs (`steipete/CodexBar`) are read-only reference. Don't copy Swift, Keychain or Sparkle steps here without rewriting them for Windows.
 diff --git a/docs/CODE_SIGNING.md b/docs/CODE_SIGNING.md
-index 86e30c65af96..ada74a230770 100644
+index 86e30c65af96..480c8e26628a 100644
 --- a/docs/CODE_SIGNING.md
 +++ b/docs/CODE_SIGNING.md
 @@ -11,10 +11,11 @@ Windows release signing.
@@ -621,9 +621,9 @@ index 86e30c65af96..ada74a230770 100644
 -- Releases: https://github.com/nesszer/Win-CodexBar/releases
 -- License: MIT
 +- **Project name:** Win-CodexBar
-+- **Homepage:** https://junglesub.github.io/Win-CodexBar/
-+- **Source code:** https://github.com/junglesub/Win-CodexBar
-+- **Releases:** https://github.com/junglesub/Win-CodexBar/releases
++- **Homepage:** https://junglesub.github.io/Win-CodexBar-patched/
++- **Source code:** https://github.com/junglesub/Win-CodexBar-patched
++- **Releases:** https://github.com/junglesub/Win-CodexBar-patched/releases
 +- **License:** MIT
  
  ## Build and signing system
@@ -644,7 +644,7 @@ index 86e30c65af96..ada74a230770 100644
 -Unsigned fallback is disabled.
 +- CI runs on GitHub Actions (`.github/workflows/pr-check.yml`).
 +- The Windows release pipeline is driven by `scripts/windows-release-build.ps1`, which builds the Tauri release binary plus the console CLI and packages them with Inno Setup into the installer (`CodexBar-<version>-Setup.exe`) and portable build, writing SHA-256 sidecar files for every artifact.
-+- Release artifacts are published to [GitHub Releases](https://github.com/junglesub/Win-CodexBar/releases).
++- Release artifacts are published to [GitHub Releases](https://github.com/junglesub/Win-CodexBar-patched/releases).
 +- **Not yet wired:** release signing will be submitted to SignPath from this pipeline once SignPath onboarding completes; each release-signing request is approved manually by the approver listed above before signed binaries are published.
  
  ## Privacy
@@ -1114,7 +1114,7 @@ index aa42240723b7..af8c7e2fa2c5 100644
  | Locales | Add keys in existing catalog style; machine translation allowed |
  | Ambiguity | **DEFER-with-evidence** > guess-port |
 diff --git a/docs/PRIVACY.md b/docs/PRIVACY.md
-index ba42f520683f..18004367c600 100644
+index ba42f520683f..103d1585efc4 100644
 --- a/docs/PRIVACY.md
 +++ b/docs/PRIVACY.md
 @@ -3,19 +3,20 @@
@@ -1122,7 +1122,7 @@ index ba42f520683f..18004367c600 100644
  displays AI provider usage quotas on your own machine. It applies to the
  installer and portable builds published on
 -[GitHub Releases](https://github.com/nesszer/Win-CodexBar/releases).
-+[GitHub Releases](https://github.com/junglesub/Win-CodexBar/releases).
++[GitHub Releases](https://github.com/junglesub/Win-CodexBar-patched/releases).
  
 -Last updated: 2026-08-06.
 +Last updated: 2026-09-09.
@@ -1138,7 +1138,7 @@ index ba42f520683f..18004367c600 100644
 -  usage data attached.
 +- Everything the app reads or stores stays on your device unless it contacts a
 +  provider you configured or checks the fork's GitHub release channel.
-+- Release builds check the `junglesub/Win-CodexBar` `personal-latest` tag for a
++- Release builds check the `junglesub/Win-CodexBar-patched` `personal-latest` tag for a
 +  different commit SHA. If enabled in settings, the app can download and apply
 +  the published installer after SHA-256 verification. Local development builds
 +  without an embedded commit SHA skip update checks.
@@ -1165,13 +1165,13 @@ index ba42f520683f..18004367c600 100644
 -you enable a provider or trigger an update check.
 +2. **The in-app updater in release builds.** After startup, and when you invoke
 +   a manual check from About or the tray menu, the app contacts GitHub's API for
-+   the `junglesub/Win-CodexBar` `personal-latest` tag. When that tag points to a
++   the `junglesub/Win-CodexBar-patched` `personal-latest` tag. When that tag points to a
 +   different commit, it reads the corresponding release metadata. If
 +   auto-download is enabled, it downloads the installer asset and verifies its
 +   published SHA-256 digest before making it available for application.
 +3. **The optional PowerShell installer, when you run it.** The
 +   `scripts/install-personal.ps1` download script contacts GitHub
-+   (`https://api.github.com/repos/junglesub/Win-CodexBar/...` and the release
++   (`https://api.github.com/repos/junglesub/Win-CodexBar-patched/...` and the release
 +   asset URLs) only when you explicitly invoke it. It sends no identifiers,
 +   no usage data, and no telemetry — only an ordinary GitHub API request to
 +   resolve the release tag, followed by the installer download. GitHub's own
@@ -1199,7 +1199,7 @@ index ba42f520683f..18004367c600 100644
  
  Questions or data concerns: open an issue at
 -<https://github.com/nesszer/Win-CodexBar/issues>.
-+<https://github.com/junglesub/Win-CodexBar/issues>.
++<https://github.com/junglesub/Win-CodexBar-patched/issues>.
 diff --git a/docs/PROVIDERS.md b/docs/PROVIDERS.md
 index 70fdacd8e64f..a42f1fa45cbc 100644
 --- a/docs/PROVIDERS.md
@@ -1616,7 +1616,7 @@ index 8c9c30087d64..0743b32c56f8 100644
 +download requires a valid SHA-256 digest. Local development builds without an
 +embedded commit SHA skip the network check.
 diff --git a/docs/WSL.md b/docs/WSL.md
-index 404bff542df8..59945c3e906e 100644
+index 404bff542df8..0af1764f222e 100644
 --- a/docs/WSL.md
 +++ b/docs/WSL.md
 @@ -6,7 +6,7 @@ requires [WSLg](https://github.com/microsoft/wslg) (Windows 11, build 22000+).
@@ -1624,7 +1624,7 @@ index 404bff542df8..59945c3e906e 100644
  
  ```bash
 -git clone https://github.com/nesszer/Win-CodexBar.git
-+git clone https://github.com/junglesub/Win-CodexBar.git
++git clone https://github.com/junglesub/Win-CodexBar-patched.git
  cd Win-CodexBar
  ./scripts/dev.sh
  ```
@@ -1850,7 +1850,7 @@ index d93debcb6077..7c7f23809023 100644
 +The automated personal build does not run installer smoke tests. Use
 +`-SmokeInstall` locally before promoting a commit to a canonical release.
 diff --git a/rust/CHANGELOG.md b/rust/CHANGELOG.md
-index 3701e1ed1a8b..c45ec64c1918 100755
+index 3701e1ed1a8b..ac18ed072236 100755
 --- a/rust/CHANGELOG.md
 +++ b/rust/CHANGELOG.md
 @@ -323,7 +323,7 @@ Complete porting of Swift CodexBar features to Rust Windows version:
@@ -1858,12 +1858,12 @@ index 3701e1ed1a8b..c45ec64c1918 100755
  ---
  
 -[Unreleased]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.10...HEAD
-+[Unreleased]: https://github.com/junglesub/Win-CodexBar/compare/v1.2.10...HEAD
++[Unreleased]: https://github.com/junglesub/Win-CodexBar-patched/compare/v1.2.10...HEAD
  [1.2.10]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.9...v1.2.10
  [1.2.9]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.8...v1.2.9
  [1.2.8]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.7...v1.2.8
 diff --git a/rust/README.md b/rust/README.md
-index b0522079f6fd..2c7aed66899f 100755
+index b0522079f6fd..f4cf08dd5585 100755
 --- a/rust/README.md
 +++ b/rust/README.md
 @@ -23,7 +23,7 @@ A Windows port of [CodexBar](https://github.com/steipete/CodexBar) - a system tr
@@ -1871,7 +1871,7 @@ index b0522079f6fd..2c7aed66899f 100755
  ### From Release
  
 -Download the latest release from the [Releases](https://github.com/Finesssee/Win-CodexBar/releases) page.
-+Download the latest release from the [Releases](https://github.com/junglesub/Win-CodexBar/releases) page.
++Download the latest release from the [Releases](https://github.com/junglesub/Win-CodexBar-patched/releases) page.
  
  - Recommended: `CodexBar-<version>-Setup.exe`
    - This installer now installs the required Microsoft Visual C++ runtime and Microsoft Edge WebView2 Runtime on clean Windows machines before launching CodexBar.
@@ -1880,7 +1880,7 @@ index b0522079f6fd..2c7aed66899f 100755
  ```powershell
  # Clone the repository
 -git clone https://github.com/Finesssee/Win-CodexBar.git
-+git clone https://github.com/junglesub/Win-CodexBar.git
++git clone https://github.com/junglesub/Win-CodexBar-patched.git
  cd Win-CodexBar/rust
  
  # Build release version
