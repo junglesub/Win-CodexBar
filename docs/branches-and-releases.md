@@ -11,6 +11,7 @@ page says what to do.
 | `bot/upstream-bump` | The open upstream bump. Rewritten by the bot on every run. | The bot; a person only to resolve a conflict |
 | `fix/<topic>`, `feat/<topic>` | One upstream pull request each, started from upstream `main`. Its commit is `patches/00NN-<topic>.patch`. | You, while the upstream PR is open |
 | `patch/<topic>` | A change to `main` itself: a new or edited fork patch, overlay file or doc. | You, until it is merged |
+| `archive/*` | Heads of the old merge flow on 2026-12-09: `upstream-main` (the old upstream mirror `main`), `personal-2026-12`, `sync-upstream`, `sync-upstream-2`. | Nobody |
 
 Tags:
 
@@ -18,7 +19,6 @@ Tags:
 | --- | --- |
 | `personal-latest` | The commit of the build that installed apps update to. Moves on each release. |
 | `fork-build/<upstream>-<main>` | Every fork tree that was built, so each release's full source stays reachable. |
-| `archive/*` | Branches of the old merge flow, kept for history. |
 
 Retired branches: `personal` stays as it is (frozen, never merged into again)
 because existing one-line installs fetch `scripts/install-personal.ps1` from
