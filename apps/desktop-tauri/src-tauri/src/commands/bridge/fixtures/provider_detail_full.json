@@ -148,6 +148,9 @@
     "renewsAtIsDateOnly": true,
     "expiresAtIsDateOnly": false
   },
+  "sessionLabel": "Session",
+  "weeklyLabel": "Weekly",
+  "tertiaryLabel": "Monthly",
   "cost": {
     "used": 12.5,
     "limit": 100.0,
@@ -180,6 +183,8 @@
     "projectId": "proj_abc",
     "daily": []
   },
+  "secondaryPace": null,
+  "tertiaryPace": null,
   "lastError": "Rate limited",
   "errorState": "expiredSession",
   "dashboardUrl": "https://example.com/dashboard",
