@@ -1,4 +1,4 @@
-// junglesub/Win-CodexBar (Personal Fork) Landing Page App Logic
+// junglesub/Win-CodexBar-patched (Personal Fork) Landing Page App Logic
 
 document.addEventListener('DOMContentLoaded', () => {
   initI18n();
@@ -12,7 +12,7 @@ const i18nDict = {
     "nav.features": "핵심 기능",
     "nav.showcase": "스크린샷",
     "nav.providers": "지원 프로바이더 (56+)",
-    "hero.badge": "junglesub/Win-CodexBar Personal Fork v2026.08",
+    "hero.badge": "junglesub/Win-CodexBar-patched Personal Fork",
     "hero.title_p1": "Windows 작업표시줄 위에 뜨는",
     "hero.title_p2": "AI 코딩 쿼터 실시간 나침반",
     "hero.subtitle": "5시간 · 주간 · 월간 사용률을 한눈에. Claude, Codex, Gemini, Antigravity, DeepSeek 등 56개 AI 코딩 도구의 실시간 한도를 항상 떠 있는 글래스 오버레이로 확인하세요.",
@@ -46,7 +46,7 @@ const i18nDict = {
     "nav.features": "Features",
     "nav.showcase": "Screenshots",
     "nav.providers": "Providers (56+)",
-    "hero.badge": "junglesub/Win-CodexBar Personal Fork v2026.08",
+    "hero.badge": "junglesub/Win-CodexBar-patched Personal Fork",
     "hero.title_p1": "Floating on your Windows Taskbar",
     "hero.title_p2": "Real-Time AI Quota Compass",
     "hero.subtitle": "5h · Weekly · Monthly quota at a glance. Track live limits for 56+ AI coding tools including Claude, Codex, Gemini, Antigravity, and DeepSeek via an always-on-top glass overlay.",
