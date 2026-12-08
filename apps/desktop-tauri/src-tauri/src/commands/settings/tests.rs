@@ -820,3 +820,91 @@ fn limit_reset_toggle_travels_through_patch_and_snapshot() {
     assert!(settings.limit_reset_notifications_enabled);
     assert_eq!(snapshot(&settings), serde_json::Value::Bool(true));
 }
+
+/// Personal: per-provider metric preferences and every Float Bar appearance
+/// setting must repaint the overlay.
+#[test]
+fn provider_metric_changes_notify_the_float_bar() {
+    assert!(
+        SettingsUpdate {
+            provider_metrics: Some(
+                [("antigravity".to_string(), "session".to_string())]
+                    .into_iter()
+                    .collect(),
+            ),
+            ..Default::default()
+        }
+        .notifies_float_bar()
+    );
+    for update in [
+        SettingsUpdate {
+            float_bar_battery_style: Some(true),
+            ..Default::default()
+        },
+        SettingsUpdate {
+            float_bar_show_remaining: Some(true),
+            ..Default::default()
+        },
+        SettingsUpdate {
+            float_bar_battery_slots: Some(vec!["weekly".into()]),
+            ..Default::default()
+        },
+        SettingsUpdate {
+            float_bar_follow_provider_order: Some(true),
+            ..Default::default()
+        },
+        SettingsUpdate {
+            float_bar_pace_text_color: Some(true),
+            ..Default::default()
+        },
+        SettingsUpdate {
+            float_bar_pace_time_delta: Some(true),
+            ..Default::default()
+        },
+    ] {
+        assert!(update.notifies_float_bar());
+    }
+}
+
+#[test]
+fn settings_snapshot_carries_every_personal_float_bar_field() {
+    // The Float Bar settings UI reads these keys straight off the snapshot, so
+    // a dropped field renders as `undefined` (for example "(undefined%)" in
+    // the background-opacity label) instead of the persisted value.
+    let settings = Settings {
+        float_bar_background_color: "#123456".to_string(),
+        float_bar_background_opacity: 37,
+        float_bar_hide_percent_when_exhausted: true,
+        float_bar_exhausted_clock_time: true,
+        float_bar_exhausted_weekday_time: true,
+        float_bar_battery_style: true,
+        float_bar_battery_slots: vec!["weekly".to_string(), "fallback".to_string()],
+        float_bar_battery_low_percent: 25,
+        float_bar_battery_full_percent: true,
+        float_bar_pace_text_color: true,
+        float_bar_pace_time_delta: true,
+        float_bar_show_remaining: true,
+        float_bar_follow_provider_order: true,
+        ..Settings::default()
+    };
+
+    let snapshot = serde_json::to_value(crate::commands::bridge::SettingsSnapshot::from(settings))
+        .expect("snapshot serializes");
+
+    assert_eq!(snapshot["floatBarBackgroundColor"], "#123456");
+    assert_eq!(snapshot["floatBarBackgroundOpacity"], 37);
+    assert_eq!(snapshot["floatBarHidePercentWhenExhausted"], true);
+    assert_eq!(snapshot["floatBarExhaustedClockTime"], true);
+    assert_eq!(snapshot["floatBarExhaustedWeekdayTime"], true);
+    assert_eq!(snapshot["floatBarBatteryStyle"], true);
+    assert_eq!(
+        snapshot["floatBarBatterySlots"],
+        serde_json::json!(["weekly", "fallback"])
+    );
+    assert_eq!(snapshot["floatBarBatteryLowPercent"], 25);
+    assert_eq!(snapshot["floatBarBatteryFullPercent"], true);
+    assert_eq!(snapshot["floatBarPaceTextColor"], true);
+    assert_eq!(snapshot["floatBarPaceTimeDelta"], true);
+    assert_eq!(snapshot["floatBarShowRemaining"], true);
+    assert_eq!(snapshot["floatBarFollowProviderOrder"], true);
+}
