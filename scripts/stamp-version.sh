@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Stamps a release version onto a built fork tree and commits it.
 #
-#   scripts/stamp-version.sh <tree-dir> <revision>
+#   scripts/stamp-version.sh <tree-dir> <revision> [<test-id>]
 #
 # The version is upstream's app version from rust/Cargo.toml plus
-# "+patched.<revision>", for example 0.70.0+patched.3. It is written to every
+# "+patched.<revision>", for example 0.70.0+patched.3. A build that will not
+# be published passes a test id and gets "+patched.<revision>.test.<test-id>",
+# so it never matches the release later published as that revision. It is written to every
 # place the app, the CLI and the installer read their version from, so About,
 # `codexbar --version`, the installer and Windows' app list all show it, and
 # the updater compares it with the latest release's tag.
@@ -13,14 +15,17 @@
 # apply-fork.sh, so a re-run on the same tree gives the same SHA.
 set -euo pipefail
 
-tree=${1:?usage: stamp-version.sh <tree-dir> <revision>}
-revision=${2:?usage: stamp-version.sh <tree-dir> <revision>}
+usage="usage: stamp-version.sh <tree-dir> <revision> [<test-id>]"
+tree=${1:?$usage}
+revision=${2:?$usage}
+test_id=${3:-}
 [[ $revision =~ ^[1-9][0-9]*$ ]] || { echo "revision must be a positive integer: $revision" >&2; exit 1; }
+[[ -z $test_id || $test_id =~ ^[0-9A-Za-z]+$ ]] || { echo "test id must be alphanumeric: $test_id" >&2; exit 1; }
 
 cd "$tree"
 base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' rust/Cargo.toml | head -1)
 [[ -n $base ]] || { echo "no X.Y.Z version in rust/Cargo.toml" >&2; exit 1; }
-version="$base+patched.$revision"
+version="$base+patched.$revision${test_id:+.test.$test_id}"
 
 # Cargo.toml of both workspace members: the first `version =` line is the
 # package's own.

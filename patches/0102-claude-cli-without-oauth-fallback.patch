@@ -8,10 +8,10 @@ an explicit CLI choice never reads another account. The probe also
 reports a pending workspace-trust prompt instead of a parse error.
 ---
  .../sections/UsageSourceSection.test.tsx      | 18 ++++++
- docs/CONFIGURATION.md                         | 13 ++++
+ docs/CONFIGURATION.md                         | 14 +++++
  rust/src/providers/claude/mod.rs              | 51 +++-------------
  rust/src/providers/claude/tests.rs            | 61 +++----------------
- 4 files changed, 49 insertions(+), 94 deletions(-)
+ 4 files changed, 50 insertions(+), 94 deletions(-)
 
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
 index 290ff6f7c27a..93053e5d122e 100644
@@ -43,19 +43,20 @@ index 290ff6f7c27a..93053e5d122e 100644
      const onChanged = vi.fn();
      tauriMocks.setProviderUsageSource.mockResolvedValue(undefined);
 diff --git a/docs/CONFIGURATION.md b/docs/CONFIGURATION.md
-index 9ef9974d6424..6936f2b41ec7 100644
+index 9ef9974d6424..23bc5cc22e68 100644
 --- a/docs/CONFIGURATION.md
 +++ b/docs/CONFIGURATION.md
-@@ -444,6 +444,19 @@ These controls switch the **Claude Code CLI** only, not Claude Desktop or a brow
+@@ -444,6 +444,20 @@ These controls switch the **Claude Code CLI** only, not Claude Desktop or a brow
  - The list doesn't open ambient credential or identity files.
  - Choosing the account that is already active does nothing.
  
 +In **Settings → Providers → Claude → Connection → Usage Source**, select
 +**CLI** to use the signed-in Claude Code CLI. The selection takes effect on
 +the next usage refresh and reports errors from `/usage` directly. To
-+distinguish CLI discovery from a failed probe, check
-+`claude --version` and run `codexbar-cli usage -p claude --source cli --verbose`
-+from the same PowerShell session.
++distinguish CLI discovery from a failed probe, check `claude --version` and
++run `& "$env:LOCALAPPDATA\Programs\CodexBar\codexbar-cli.exe" usage -p claude --source cli --verbose`
++from the same PowerShell session (Setup installs the CLI there and does not add
++it to `PATH`).
 +
 +If the probe still sees Claude Code's **Quick safety check** after its trust
 +preflight, it reports that workspace trust is required. Open Claude Code from

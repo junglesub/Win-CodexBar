@@ -36,7 +36,7 @@ provider-order options in grouped Menu settings.
  .../src/types/generated/SettingsSnapshot.ts   |   18 +-
  .../src/types/generated/SettingsUpdate.ts     |    2 +-
  docs/ARCHITECTURE.md                          |    2 +
- docs/CONFIGURATION.md                         |   89 +-
+ docs/CONFIGURATION.md                         |   90 +-
  rust/src/locale.rs                            |   29 +
  rust/src/locale/en-US.ftl                     |   34 +-
  rust/src/locale/es-MX.ftl                     |   36 +-
@@ -53,7 +53,7 @@ provider-order options in grouped Menu settings.
  rust/src/settings/preferences_document.rs     |   38 +
  rust/src/settings/raw.rs                      |   58 +
  rust/src/settings/tests.rs                    |  114 +
- 45 files changed, 5143 insertions(+), 1190 deletions(-)
+ 45 files changed, 5144 insertions(+), 1190 deletions(-)
 
 diff --git a/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/bootstrap_state.json b/apps/desktop-tauri/src-tauri/src/commands/bridge/fixtures/bootstrap_state.json
 index 8bad2e9625ab..2a579b04f4c4 100644
@@ -6674,20 +6674,20 @@ index c25537747402..532c715feb2d 100644
   * Optional user-entered Copilot seat AI-credit allowance; `null` clears it.
   */
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index ddeab8bbf48e..2e4afbaad192 100644
+index ddeab8bbf48e..9ddaed2468ee 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -52,6 +52,8 @@ Settings is a separate window with a sidebar. `shell/settings_window.rs` owns it
  
  The float bar is an optional always-on-top strip. `floatbar/` owns it. Its window builder must pin `.theme(Some(tauri::Theme::Dark))`. WebView2 resolves `prefers-color-scheme` on a process profile that all windows share, so an unpinned float bar flips the other windows when the theme is `auto`.
  
-+In this fork, the provider pill reads canonical `primary`, `secondary`, and `tertiary` rate windows and renders fixed 5-hour / weekly / monthly positions. Values are consumed percentages; missing or informational windows render as `—`. When inline resets are enabled, a slot with a valid future reset appends a compact countdown using only its largest unit (`m`, `h`, or `d`) beside the percentage. The hover tooltip and accessible name append a localized relative last-updated line (from `ProviderUsageSnapshot.updatedAt`, advanced by a single shared 30-second clock). Each displayed metric colors itself from its own percentage while the pill stays neutral; sorting follows the highest recognized usage value. Cost and extra rate windows remain separate from these quota positions; `modelSpecific` is used only as the single cadence-less fallback metric (when no canonical window has a recognized cadence). The pill/cost/empty background color and opacity arrive from Settings as CSS variables (`--floatbar-background-color`, `--floatbar-background-opacity`), so they apply to both Floating and Taskbar styles. A settings patch is saved and broadcast as the existing `float-bar-config-changed` live event, so an already-open Float Bar updates its background without recreating its window; whole-bar `float_bar_opacity` and the pill-surface background opacity remain independent.
++In this fork, the provider pill reads canonical `primary`, `secondary`, and `tertiary` rate windows and renders fixed 5-hour / weekly / monthly positions. Values are consumed percentages; missing or informational windows are omitted, and a provider error shows `—`. When inline resets are enabled, a slot with a valid future reset appends a compact countdown using only its largest unit (`m`, `h`, or `d`) beside the percentage. The hover tooltip and accessible name append a localized relative last-updated line (from `ProviderUsageSnapshot.updatedAt`, advanced by a single shared 30-second clock). Each displayed metric colors itself from its own percentage while the pill stays neutral; sorting follows the highest recognized usage value. Cost and extra rate windows remain separate from these quota positions; `modelSpecific` is used only as the single cadence-less fallback metric (when no canonical window has a recognized cadence). The pill/cost/empty background color and opacity arrive from Settings as CSS variables (`--floatbar-background-color`, `--floatbar-background-opacity`), so they apply to both Floating and Taskbar styles. A settings patch is saved and broadcast as the existing `float-bar-config-changed` live event, so an already-open Float Bar updates its background without recreating its window; whole-bar `float_bar_opacity` and the pill-surface background opacity remain independent.
 +
  ## Data flow
  
  ### Provider refresh
 diff --git a/docs/CONFIGURATION.md b/docs/CONFIGURATION.md
-index 6936f2b41ec7..8cfb41d95a3b 100644
+index 23bc5cc22e68..6037b6b1455e 100644
 --- a/docs/CONFIGURATION.md
 +++ b/docs/CONFIGURATION.md
 @@ -239,7 +239,7 @@ With **Local sessions only** on, the desktop app's agent sessions never run `tai
@@ -6718,7 +6718,7 @@ index 6936f2b41ec7..8cfb41d95a3b 100644
  | Cost | `cost_reporting_period`, `cost_usage_enabled`, `spend_dashboard_period`, `spend_dashboard_hidden_source_ids`, `preferred_currency_code` |
  | Shortcuts | `switcher_shortcuts` |
  
-@@ -499,6 +500,88 @@ Each `agy` process that Win-CodexBar starts (the version check, the usage report
+@@ -500,6 +501,89 @@ Each `agy` process that Win-CodexBar starts (the version check, the usage report
  
  Other providers keep their own override rules.
  
@@ -6775,7 +6775,8 @@ index 6936f2b41ec7..8cfb41d95a3b 100644
 +
 +5h / weekly / monthly slots share the rule. Without a usable future reset the
 +percentage is kept so the slot never goes blank. The tooltip still shows the
-+full `100% used` percentage and localized reset text. Independent of
++percentage in the selected mode (`100% used`, or `0% remaining` with **Show
++remaining**) and localized reset text. Independent of
 +`float_bar_show_reset_inline` (the existing single-unit `100% 4d` inline mode).
 +
 +When `float_bar_exhausted_clock_time` is also `true` (default `false`), the

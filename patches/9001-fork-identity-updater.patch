@@ -7,11 +7,11 @@ Release builds embed their commit SHA and compare it with the fork's
 personal-latest tag. URLs, installer metadata, About text and release
 scripts name junglesub/Win-CodexBar; upstream credit stays.
 ---
- .coderabbit.yaml                              | 177 ++----
+ .coderabbit.yaml                              | 177 ++---
  .github/workflows/pr-check.yml                |  49 +-
  .gitignore                                    |   4 +
  AGENTS.md                                     |   9 +
- README.md                                     | 356 ++++-------
+ README.md                                     | 356 ++++------
  apps/desktop-tauri/src-tauri/build.rs         |   8 +
  .../src-tauri/src/commands/system.rs          |   8 +-
  .../src-tauri/src/commands/tests.rs           |   8 +-
@@ -37,7 +37,7 @@ scripts name junglesub/Win-CodexBar; upstream credit stays.
  rust/src/locale/uk-UA.ftl                     |   2 +-
  rust/src/locale/zh-CN.ftl                     |   2 +-
  rust/src/locale/zh-TW.ftl                     |   2 +-
- rust/src/updater.rs                           | 585 +++++++++++++-----
+ rust/src/updater.rs                           | 606 +++++++++++++-----
  rust/wix/main.wxs                             |   2 +-
  scripts/gh-safe.sh                            |  61 +-
  scripts/gh-safe.tests.sh                      | 164 +----
@@ -45,7 +45,7 @@ scripts name junglesub/Win-CodexBar; upstream credit stays.
  scripts/release-pipeline-common.ps1           |   4 +-
  scripts/release-pipeline.tests.ps1            |  90 ++-
  scripts/windows-release-build.ps1             |  12 +-
- 38 files changed, 989 insertions(+), 878 deletions(-)
+ 38 files changed, 1010 insertions(+), 878 deletions(-)
 
 diff --git a/.coderabbit.yaml b/.coderabbit.yaml
 index 120c63fd474b..1689cffcd634 100644
@@ -1124,7 +1124,7 @@ index 359acaeda55b..34b2420e8902 100644
            <span className="about-update-msg">
              {t("Version")} {appInfo.version}
 diff --git a/docs/PRIVACY.md b/docs/PRIVACY.md
-index ba42f520683f..919f983add0c 100644
+index ba42f520683f..240726e637e6 100644
 --- a/docs/PRIVACY.md
 +++ b/docs/PRIVACY.md
 @@ -3,19 +3,20 @@
@@ -1151,7 +1151,7 @@ index ba42f520683f..919f983add0c 100644
 +- Release builds check the latest `junglesub/Win-CodexBar-patched` release for a
 +  different version. If enabled in settings, the app can download and apply
 +  the published installer after SHA-256 verification. Local development builds
-+  (no `+patched.N` in their version) skip update checks.
++  (no `+patched.N` version or no embedded commit SHA) skip update checks.
  
  ## What the app collects
  
@@ -1499,10 +1499,10 @@ index 8689f2acc7ea..df5142cc7180 100644
  AboutLinkGitHub = GitHub
  AboutLinkWebsite = 官網
 diff --git a/rust/src/updater.rs b/rust/src/updater.rs
-index a95f2230900f..7b39fbfbc6a9 100755
+index a95f2230900f..123cfd7d8d3b 100755
 --- a/rust/src/updater.rs
 +++ b/rust/src/updater.rs
-@@ -4,11 +4,36 @@
+@@ -4,10 +4,42 @@
  use crate::settings::UpdateChannel;
  use serde::Deserialize;
  use std::path::{Path, PathBuf};
@@ -1513,14 +1513,21 @@ index a95f2230900f..7b39fbfbc6a9 100755
 +const GITHUB_API_URL: &str = "https://api.github.com";
 +const GITHUB_REPO: &str = "junglesub/Win-CodexBar-patched";
  const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
- 
++const COMPILED_BUILD_SHA: Option<&str> = option_env!("CODEXBAR_BUILD_SHA");
++
 +/// The version of a fork release build, if this is one.
 +///
 +/// The fork's release workflow stamps `X.Y.Z+patched.N` onto every build it
-+/// publishes. Local and dev builds keep upstream's plain version and do not
-+/// check for updates.
++/// publishes, and the release build script embeds the commit SHA. A build
++/// needs both to check for updates: a dev build of a release tag keeps the
++/// stamped version but has no build SHA.
 +fn release_build_version() -> Option<&'static str> {
-+    is_fork_release_version(CURRENT_VERSION).then_some(CURRENT_VERSION)
++    release_build_version_from(CURRENT_VERSION, COMPILED_BUILD_SHA)
++}
++
++fn release_build_version_from<'a>(version: &'a str, build_sha: Option<&str>) -> Option<&'a str> {
++    let has_build_sha = build_sha.is_some_and(|sha| !sha.trim().is_empty());
++    (has_build_sha && is_fork_release_version(version)).then_some(version)
 +}
 +
 +fn is_fork_release_version(version: &str) -> bool {
@@ -1536,11 +1543,10 @@ index a95f2230900f..7b39fbfbc6a9 100755
 +        .unwrap_or(tag)
 +        .eq_ignore_ascii_case(current_version.trim())
 +}
-+
+ 
  /// State of the update download process
  #[derive(Debug, Clone, PartialEq, Default)]
- pub enum UpdateState {
-@@ -36,7 +61,12 @@ pub struct UpdateInfo {
+@@ -36,7 +68,12 @@ pub struct UpdateInfo {
      pub version: String,
      pub download_url: String,
      pub expected_sha256: Option<String>,
@@ -1553,7 +1559,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
      pub release_notes: String,
      pub delivery: UpdateDelivery,
  }
-@@ -69,41 +99,54 @@ struct GitHubAsset {
+@@ -69,41 +106,54 @@ struct GitHubAsset {
      digest: Option<String>,
  }
  
@@ -1634,7 +1640,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
  }
  
  fn update_client() -> Option<reqwest::Client> {
-@@ -113,32 +156,6 @@ fn update_client() -> Option<reqwest::Client> {
+@@ -113,32 +163,6 @@ fn update_client() -> Option<reqwest::Client> {
          .ok()
  }
  
@@ -1667,7 +1673,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
  fn select_release_target(release: &GitHubRelease) -> Option<UpdateInfo> {
      let installer = release
          .assets
-@@ -175,7 +192,9 @@ fn is_installer_asset_name(name: &str) -> bool {
+@@ -175,7 +199,9 @@ fn is_installer_asset_name(name: &str) -> bool {
  }
  
  fn parse_version_triplet(v: &str) -> (u32, u32, u32) {
@@ -1678,7 +1684,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
      (
          parts.first().copied().unwrap_or(0),
          parts.get(1).copied().unwrap_or(0),
-@@ -183,6 +202,31 @@ fn parse_version_triplet(v: &str) -> (u32, u32, u32) {
+@@ -183,6 +209,31 @@ fn parse_version_triplet(v: &str) -> (u32, u32, u32) {
      )
  }
  
@@ -1710,7 +1716,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
  fn parse_sha256_digest(digest: &str) -> Option<&str> {
      let (algo, hex) = digest.split_once(':')?;
      if !algo.eq_ignore_ascii_case("sha256") {
-@@ -197,12 +241,10 @@ fn parse_sha256_digest(digest: &str) -> Option<&str> {
+@@ -197,12 +248,10 @@ fn parse_sha256_digest(digest: &str) -> Option<&str> {
      }
  }
  
@@ -1727,7 +1733,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
  }
  
  /// Get the download directory for updates
-@@ -225,8 +267,8 @@ pub async fn download_update(
+@@ -225,8 +274,8 @@ pub async fn download_update(
      write_download_response(response, &file_path, &progress_tx).await?;
      verify_download_hash(&file_path, expected_update_sha256(update_info)?).await?;
  
@@ -1738,7 +1744,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
  
      Ok(file_path)
  }
-@@ -329,16 +371,14 @@ fn send_download_progress(
+@@ -329,16 +378,14 @@ fn send_download_progress(
          0.0
      };
  
@@ -1757,7 +1763,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
          return Err(e);
      }
  
-@@ -388,6 +428,36 @@ fn sha256_file(file_path: &Path) -> Result<String, String> {
+@@ -388,6 +435,36 @@ fn sha256_file(file_path: &Path) -> Result<String, String> {
      Ok(format!("{:x}", hasher.finalize()))
  }
  
@@ -1794,7 +1800,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
  /// Apply a downloaded update by spawning the installer and exiting
  ///
  /// This function will:
-@@ -451,32 +521,24 @@ fn windows_update_relaunch_path(current_exe: &Path) -> PathBuf {
+@@ -451,32 +528,24 @@ fn windows_update_relaunch_path(current_exe: &Path) -> PathBuf {
  
  #[cfg(target_os = "windows")]
  fn spawn_windows_installer(installer_path: &Path, relaunch_path: &Path) -> Result<(), String> {
@@ -1839,7 +1845,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
  #[cfg(target_os = "windows")]
  struct WindowsInstallerLaunchPlan {
      program: PathBuf,
-@@ -574,25 +636,66 @@ pub(crate) fn windows_powershell_path() -> PathBuf {
+@@ -574,25 +643,66 @@ pub(crate) fn windows_powershell_path() -> PathBuf {
      }
  }
  
@@ -1917,7 +1923,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
              body: None,
              assets: vec![
                  GitHubAsset {
-@@ -627,7 +730,8 @@ mod tests {
+@@ -627,7 +737,8 @@ mod tests {
      fn falls_back_to_manual_release_when_only_portable_exe_exists() {
          let release = GitHubRelease {
              tag_name: "v1.2.6".to_string(),
@@ -1927,7 +1933,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
              body: None,
              assets: vec![GitHubAsset {
                  name: "codexbar.exe".to_string(),
-@@ -641,11 +745,69 @@ mod tests {
+@@ -641,11 +752,69 @@ mod tests {
  
          assert_eq!(
              update.download_url,
@@ -1998,7 +2004,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
      #[test]
      fn verify_installer_hash_accepts_matching_sha256() {
          let temp = tempfile::tempdir().expect("temp dir");
-@@ -704,74 +866,6 @@ mod tests {
+@@ -704,74 +873,6 @@ mod tests {
          assert!(script.contains(r"Start-Process -FilePath 'C:\Program Files\CodexBar\codexbar.exe' -ArgumentList @('menubar')"));
      }
  
@@ -2073,7 +2079,7 @@ index a95f2230900f..7b39fbfbc6a9 100755
      #[cfg(target_os = "windows")]
      #[test]
      fn windows_update_relaunch_path_prefers_primary_desktop_exe_from_legacy_alias() {
-@@ -814,4 +908,161 @@ mod tests {
+@@ -814,4 +915,175 @@ mod tests {
              r"'C:\Temp\CodexBar''s Setup.exe'"
          );
      }
@@ -2083,6 +2089,20 @@ index a95f2230900f..7b39fbfbc6a9 100755
 +        assert!(is_fork_release_version("0.70.0+patched.3"));
 +        assert!(!is_fork_release_version("0.70.0"));
 +        assert!(!is_fork_release_version("0.70.0-rc.1"));
++    }
++
++    #[test]
++    fn only_release_builds_with_a_build_sha_check_for_updates() {
++        assert_eq!(
++            release_build_version_from("0.70.0+patched.3", Some("1ebb612")),
++            Some("0.70.0+patched.3")
++        );
++        assert_eq!(release_build_version_from("0.70.0+patched.3", None), None);
++        assert_eq!(
++            release_build_version_from("0.70.0+patched.3", Some("  ")),
++            None
++        );
++        assert_eq!(release_build_version_from("0.70.0", Some("1ebb612")), None);
 +    }
 +
 +    #[test]

@@ -149,8 +149,10 @@ script, personal docs) belong in `overlay/` instead of a patch.
 
 Installed apps read `releases/latest` (`rust/src/updater.rs`, patch 9001) and
 offer it when its tag is not the version they were built as. Builds without
-`+patched.N` in their version (local and dev builds) do not check. Marking an
-older release as latest on GitHub rolls installed apps back to it.
+`+patched.N` in their version, or without an embedded commit SHA (local and
+dev builds), do not check. Marking an older release as latest on GitHub makes
+installed apps offer it; the rollback takes effect once it is installed (by
+hand, or by the app when auto-download is on).
 
 Tags and releases are created with `GITHUB_TOKEN`, which starts no workflows:
 the tree holds upstream's `release.yml`, which runs on `v*.*.*` tags.
@@ -161,8 +163,11 @@ hand (`CodexBar-Setup.exe` installs over the old version), and from then on
 the app follows `releases/latest`.
 
 Publishing needs the repository variable `FORK_RELEASE_ENABLED=true`. Without
-it, and when dispatched with `publish` off, the build is kept as the workflow
-artifact `fork-release-assets` (14 days) to install and test by hand.
+it, and when dispatched with `publish` off or from another branch, the build is
+kept as the workflow artifact `fork-release-assets` (14 days) to install and
+test by hand. Such a build is versioned `X.Y.Z+patched.N.test.<main>`, so it
+never matches a published release and the app offers the next release over
+it.
 Dispatching on a PR branch builds that branch's tree the same way.
 
 ## One-time GitHub settings

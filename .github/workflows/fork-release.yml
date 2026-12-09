@@ -2,6 +2,7 @@
 #
 # Every release is upstream's app version plus "+patched.N", N counting the
 # releases of that upstream version: v0.70.0+patched.1, v0.70.0+patched.2, ...
+# A run that will not publish stamps 0.70.0+patched.N.test.<main> instead.
 # scripts/stamp-version.sh writes the version into the tree as one commit, so
 # the app, the CLI and the installer all report it.
 #
@@ -73,6 +74,10 @@ jobs:
 
       - name: Build the fork tree, stamp its version and push it as a tag
         id: tree
+        env:
+          # Same condition as the publish job. A build that will not be
+          # published gets a test version, so it never matches a release.
+          PUBLISHES: ${{ github.ref == 'refs/heads/main' && vars.FORK_RELEASE_ENABLED == 'true' && (github.event_name == 'push' || inputs.publish) }}
         run: |
           base=$(cat fork/fork/upstream-base)
           git -C fork fetch --no-tags "$UPSTREAM_URL" "$base"
@@ -85,7 +90,9 @@ jobs:
           last=$(git -C fork ls-remote --tags origin "refs/tags/v$app+patched.*" |
             sed -n "s|.*refs/tags/v$app+patched\.\([0-9]*\)$|\1|p" | sort -n | tail -1)
           revision=$(( ${last:-0} + 1 ))
-          version=$(fork/scripts/stamp-version.sh "$GITHUB_WORKSPACE/tree" "$revision")
+          test_id=""
+          [ "$PUBLISHES" = true ] || test_id=${GITHUB_SHA:0:7}
+          version=$(fork/scripts/stamp-version.sh "$GITHUB_WORKSPACE/tree" "$revision" $test_id)
 
           sha=$(git -C tree rev-parse HEAD)
           tag="fork-build/${base:0:7}-${GITHUB_SHA:0:7}-patched.$revision"

@@ -10,14 +10,14 @@ snapshot instead of publishing the 3P-only one.
 ---
  .../sections/UsageSourceSection.test.tsx      |   6 +-
  .../providers/sections/usageSourcePolicy.ts   |  16 ++-
- docs/PROVIDERS.md                             |  21 +++
+ docs/PROVIDERS.md                             |  23 ++++
  rust/src/core/provider_registry_snapshot.txt  |   2 +-
  rust/src/host/command_runner.rs               |   1 +
  .../providers/antigravity/legacy_status.rs    |  25 ++++
  rust/src/providers/antigravity/mod.rs         | 127 +++++++++++------
  .../providers/antigravity/offline_reason.rs   |  29 ++++
  rust/src/providers/antigravity/tests.rs       | 128 ++++++++++++++++++
- 9 files changed, 304 insertions(+), 51 deletions(-)
+ 9 files changed, 306 insertions(+), 51 deletions(-)
 
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
 index 93053e5d122e..7f9b2900ed5a 100644
@@ -85,10 +85,10 @@ index 5d2dc0170383..1b2a7443a376 100644
    },
    nous: {
 diff --git a/docs/PROVIDERS.md b/docs/PROVIDERS.md
-index 70fdacd8e64f..9d04b9e66986 100644
+index 70fdacd8e64f..5346b940984e 100644
 --- a/docs/PROVIDERS.md
 +++ b/docs/PROVIDERS.md
-@@ -1297,6 +1297,27 @@ The Antigravity quota summary picks one Gemini row for the primary and secondary
+@@ -1297,6 +1297,29 @@ The Antigravity quota summary picks one Gemini row for the primary and secondary
  - Every bucket stays visible as an extra window with its own usage and reset.
  - A group named like "Gemini" with no digit is shown as **Gemini** (for example **Gemini weekly**). A versioned Gemini group keeps its own name from the usage response, so a separate Gemini 4 Argon group is shown as **Gemini 4 Argon weekly**, alongside the ordinary **Gemini weekly** quota (upstream #4585).
  
@@ -111,7 +111,9 @@ index 70fdacd8e64f..9d04b9e66986 100644
 +Run `./scripts/antigravity-doctor.ps1` while Antigravity or `agy` is running
 +to test process detection, local API discovery, quota summary, and fallback
 +without printing CSRF values or raw responses. The script lists detected
-+processes and probes candidate ports in parallel with Windows `curl.exe`.
++processes and probes candidate ports in parallel with Windows `curl.exe`. It
++does not run the structured `agy -p /usage` CLI fallback that the provider
++uses when `GetUserStatus` returns only Claude quota rows.
 +
  ## Window lengths that match the Mac
  
