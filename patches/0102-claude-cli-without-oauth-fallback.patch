@@ -8,9 +8,10 @@ an explicit CLI choice never reads another account. The probe also
 reports a pending workspace-trust prompt instead of a parse error.
 ---
  .../sections/UsageSourceSection.test.tsx      | 18 ++++++
+ docs/CONFIGURATION.md                         | 13 ++++
  rust/src/providers/claude/mod.rs              | 51 +++-------------
  rust/src/providers/claude/tests.rs            | 61 +++----------------
- 3 files changed, 36 insertions(+), 94 deletions(-)
+ 4 files changed, 49 insertions(+), 94 deletions(-)
 
 diff --git a/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx b/apps/desktop-tauri/src/surfaces/settings/providers/sections/UsageSourceSection.test.tsx
 index 290ff6f7c27a..93053e5d122e 100644
@@ -41,6 +42,30 @@ index 290ff6f7c27a..93053e5d122e 100644
    it("offers Bailian Auto, CLI, and Web and persists explicit CLI selection", async () => {
      const onChanged = vi.fn();
      tauriMocks.setProviderUsageSource.mockResolvedValue(undefined);
+diff --git a/docs/CONFIGURATION.md b/docs/CONFIGURATION.md
+index 9ef9974d6424..6936f2b41ec7 100644
+--- a/docs/CONFIGURATION.md
++++ b/docs/CONFIGURATION.md
+@@ -444,6 +444,19 @@ These controls switch the **Claude Code CLI** only, not Claude Desktop or a brow
+ - The list doesn't open ambient credential or identity files.
+ - Choosing the account that is already active does nothing.
+ 
++In **Settings → Providers → Claude → Connection → Usage Source**, select
++**CLI** to use the signed-in Claude Code CLI. The selection takes effect on
++the next usage refresh and reports errors from `/usage` directly. To
++distinguish CLI discovery from a failed probe, check
++`claude --version` and run `codexbar-cli usage -p claude --source cli --verbose`
++from the same PowerShell session.
++
++If the probe still sees Claude Code's **Quick safety check** after its trust
++preflight, it reports that workspace trust is required. Open Claude Code from
++`%LOCALAPPDATA%\CodexBar\claude-usage-probe`, verify the folder is the local
++CodexBar probe directory, and approve it only if you trust it. Run `/usage` in
++that session to verify that the plan limits appear, then exit and refresh CodexBar.
++
+ ## Grok accounts
+ 
+ Open **Settings > Providers > Grok > Grok accounts**.
 diff --git a/rust/src/providers/claude/mod.rs b/rust/src/providers/claude/mod.rs
 index c71ee6ce0bd6..2b66e467e61d 100755
 --- a/rust/src/providers/claude/mod.rs

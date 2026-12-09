@@ -44,8 +44,7 @@ Current upstream base: see `fork/upstream-base`.
 | `0103-antigravity-local-only` | Remote OAuth compiled out, `agy` CLI usage, keep last good snapshot | no (policy) |
 | `0104-usage-pace-lanes` | Elapsed/reset times, per-lane pace in provider detail, hidden Codex Spark rows | parts, later |
 | `0105-float-bar` | Three-slot used-quota strip and Float Bar options | options maybe (opt-in redesign) |
-| `9001-fork-identity-updater` | `personal-latest` SHA updater, URLs, installer metadata, release scripts, CI | no |
-| `9002-fork-docs` | Fork sections in AGENTS, ARCHITECTURE, BUILDING, WINDOWS_PROOF, ADRs | no |
+| `9001-fork-identity-updater` | `personal-latest` SHA updater, URLs, installer metadata, release scripts, the fork's README, AGENTS "This fork" section, privacy and clone instructions | no |
 
 The 00NN patches are the format-patch output of their PR branches, so the
 patch and the PR stay the same change. When a PR changes in review, export
