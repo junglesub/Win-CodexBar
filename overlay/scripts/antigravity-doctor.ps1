@@ -206,7 +206,8 @@ $processes = @(Get-CimInstance Win32_Process | Where-Object {
     $_.Name -like '*language_server_windows*' -or
     $_.Name -like 'language_server.exe' -or
     $_.Name -eq 'agy.exe' -or
-    $_.Name -eq 'agy'
+    $_.Name -eq 'agy' -or
+    $_.Name -match '^antigravity[-_]cli(\.exe)?$'
 })
 if ($processes.Count -eq 0) {
     Write-Fail "no running Antigravity IDE language server or agy process found"

@@ -70,6 +70,8 @@ grep -v -e '^#' -e '^$' "$fork_dir/fork/delete-paths.txt" | while IFS= read -r s
   git rm -r -q --ignore-unmatch -- "$spec"
 done
 cp -R "$fork_dir/overlay/." .
+# The fork's LICENSE adds this fork's copyright line to upstream's notice.
+cp "$fork_dir/LICENSE" LICENSE
 git add -A
 # Some overlay paths sit under upstream .gitignore rules (docs/*).
 (cd "$fork_dir/overlay" && find . -type f -print0) | xargs -0 git add -f --

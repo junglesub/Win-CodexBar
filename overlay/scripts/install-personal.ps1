@@ -14,7 +14,7 @@ function Select-PersonalReleaseAssets {
     $installerAssets = @($assets | Where-Object {
         $name = $_.name
         $name -is [string] -and
-            $name -like 'CodexBar-*-Setup.exe' -and
+            ($name -ceq 'CodexBar-Setup.exe' -or $name -like 'CodexBar-*-Setup.exe') -and
             $name -notmatch '[\\/:*?"<>|]'
     })
     if ($installerAssets.Count -ne 1) {
@@ -84,7 +84,7 @@ function Invoke-PersonalInstaller {
         throw 'This installer must run on Windows.'
     }
 
-    $releaseUri = 'https://api.github.com/repos/junglesub/Win-CodexBar-patched/releases/tags/personal-latest'
+    $releaseUri = 'https://api.github.com/repos/junglesub/Win-CodexBar-patched/releases/latest'
     $release = Invoke-RestMethod -Uri $releaseUri `
         -Headers @{ 'User-Agent' = 'Win-CodexBar-personal-installer' } `
         -UseBasicParsing -ErrorAction Stop
@@ -115,7 +115,7 @@ function Invoke-PersonalInstaller {
         if ($process.ExitCode -notin @(0, 3010)) {
             throw "Installer exited with code $($process.ExitCode)."
         }
-        Write-Host "CodexBar personal-latest installed ($installerName)."
+        Write-Host "CodexBar $($release.tag_name) installed ($installerName)."
     } finally {
         if ($null -ne $tempDir -and (Test-Path -LiteralPath $tempDir)) {
             Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
