@@ -27,7 +27,7 @@ Current upstream base: see `fork/upstream-base`.
 | `.github/workflows/` | `upstream-bump.yml` (daily bump PR), `fork-check.yml` (PR tests), `fork-release.yml` (build and publish `personal-latest`). |
 | `docs/branches-and-releases.md` | Branches, the bump PR, resolving conflicts, editing patches, releases, settings, renaming. **Start here.** |
 | `tools/` | How the 01NN/9NNN patches were first cut from `personal` (`split_delta.py`, `build_stack.sh`, commit messages). |
-| `LICENSE` | MIT license and copyright notice, the same as upstream's. |
+| `LICENSE` | MIT license: upstream's copyright notice plus one for this fork's changes. |
 | `docs/pilot-report-2026-12-08.md` | Why this layout was chosen and what the first sync found. |
 
 ## Patches
@@ -90,6 +90,7 @@ need a Windows run.
 
 ## License
 
-MIT, as upstream: see [`LICENSE`](LICENSE), copied from the upstream base.
+MIT, as upstream: [`LICENSE`](LICENSE) keeps upstream's copyright notice and adds one
+for the changes in this repository.
 The patches change upstream code, so they carry upstream's license and
 copyright notice. The built tree keeps upstream's own `LICENSE` file.
