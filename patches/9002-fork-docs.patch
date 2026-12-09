@@ -7,11 +7,11 @@ Fork-specific README, architecture, configuration and CI documentation.
 ---
  AGENTS.md                                     |   8 +
  CONTEXT.md                                    | 127 ++-----
- README.md                                     | 353 ++++++------------
+ README.md                                     | 355 ++++++------------
  docs/ARCHITECTURE.md                          |   2 +
  docs/BUILDING.md                              |   7 +-
  docs/CODE_SIGNING.md                          |  23 +-
- docs/CONFIGURATION.md                         | 327 ++++++++++------
+ docs/CONFIGURATION.md                         | 327 +++++++++++-----
  docs/PORTING.md                               |  33 +-
  docs/PRIVACY.md                               |  56 +--
  docs/PROVIDERS.md                             | 330 ++++------------
@@ -20,10 +20,10 @@ Fork-specific README, architecture, configuration and CI documentation.
  .../0001-pr-check-blacksmith-local-release.md |   2 +-
  docs/adr/0002-ci-budget-modes.md              |   2 +-
  .../0004-circleci-release-trust-boundary.md   |   6 +-
- docs/release/ci-cd.md                         | 167 ++++-----
+ docs/release/ci-cd.md                         | 167 ++++----
  rust/CHANGELOG.md                             |   2 +-
  rust/README.md                                |  10 +-
- 18 files changed, 615 insertions(+), 854 deletions(-)
+ 18 files changed, 618 insertions(+), 853 deletions(-)
 
 diff --git a/AGENTS.md b/AGENTS.md
 index c83596eab978..45d74d47b180 100755
@@ -177,10 +177,10 @@ index 04ff11a49991..1c9399be4dc3 100644
 +Canonical `vX.Y.Z` releases remain independent of this rolling personal update
 +channel.
 diff --git a/README.md b/README.md
-index 43d9ffa7554f..dcb7655cb49d 100755
+index 43d9ffa7554f..cb1530f28f3a 100755
 --- a/README.md
 +++ b/README.md
-@@ -1,269 +1,156 @@
+@@ -1,269 +1,160 @@
 -# Win-CodexBar
 +# Win-CodexBar — Personal Float Bar Fork
  
@@ -423,23 +423,26 @@ index 43d9ffa7554f..dcb7655cb49d 100755
 -| TrustedRouter | API Key | Key spending limit: remaining balance and daily, weekly, monthly and total spend |
 -| Tripo | API Key | Available credit balance and reserved (frozen) credits |
 -| OpenDesign | Browser cookies / manual Cookie header | Five-hour and weekly subscription allowance for the active workspace |
--
--</details>
 +```powershell
 +irm https://raw.githubusercontent.com/junglesub/Win-CodexBar-patched/main/overlay/scripts/install-personal.ps1 | iex
 +```
  
--[docs/PROVIDERS.md](docs/PROVIDERS.md) explains how providers fetch data, which windows get pace, and the details of individual providers.
+-</details>
 +For manual installation, download either `CodexBar-*-Setup.exe` or the portable
 +`.exe` from the [personal release](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest).
 +Setup includes the desktop app, CLI, and runtime bootstrappers. Portable is one
 +desktop executable and expects WebView2 and the VC++ runtime to already exist.
  
--## Supported languages
+-[docs/PROVIDERS.md](docs/PROVIDERS.md) explains how providers fetch data, which windows get pace, and the details of individual providers.
 +## Run
  
--The app ships these 10 languages:
+-## Supported languages
 +After Setup, open **CodexBar** from the Start menu, or run:
+ 
+-The app ships these 10 languages:
++```powershell
++& "$env:LOCALAPPDATA\Programs\CodexBar\codexbar.exe" menubar
++```
  
 -- English
 -- 简体中文
@@ -451,24 +454,24 @@ index 43d9ffa7554f..dcb7655cb49d 100755
 -- Русский
 -- Türkçe
 -- Українська
-+```powershell
-+& "$env:LOCALAPPDATA\Programs\CodexBar\codexbar.exe" menubar
-+```
- 
--A new install follows the Windows display language. Pick **System** or a language in **Settings > General**.
 +For Portable, run the downloaded `.exe` directly. CodexBar starts in the system
 +tray. Open **Settings → Menu** and enable **Float Bar**.
  
--## Build from source
+-A new install follows the Windows display language. Pick **System** or a language in **Settings > General**.
 +## Development
  
--You need Rust (stable, `x86_64-pc-windows-msvc`), the Visual Studio C++ build tools, Node.js and pnpm. `scripts/dev.ps1` checks that `cargo` and `pnpm.cmd` are on `PATH` (and `dlltool` on GNU hosts) but installs nothing. Clone from the folder that should hold the repo; the remaining commands run from the cloned repo root:
+-## Build from source
 +Use Windows 10/11 x64 with Git, Node.js 24, Rust stable MSVC, Visual Studio Build
 +Tools (**Desktop development with C++**), and WebView2 Runtime.
  
+-You need Rust (stable, `x86_64-pc-windows-msvc`), the Visual Studio C++ build tools, Node.js and pnpm. `scripts/dev.ps1` checks that `cargo` and `pnpm.cmd` are on `PATH` (and `dlltool` on GNU hosts) but installs nothing. Clone from the folder that should hold the repo; the remaining commands run from the cloned repo root:
++`personal-latest` is the source of the current release. The repository's `main`
++branch holds the fork's patches instead; to change the fork, see
++`docs/branches-and-releases.md` there.
+ 
  ```powershell
 -git clone https://github.com/nesszer/Win-CodexBar.git
-+git clone --branch personal https://github.com/junglesub/Win-CodexBar-patched.git
++git clone --branch personal-latest https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
  cd Win-CodexBar
 +
 +nvm install 24
@@ -1616,7 +1619,7 @@ index 8c9c30087d64..0743b32c56f8 100644
 +download requires a valid SHA-256 digest. Local development builds without an
 +embedded commit SHA skip the network check.
 diff --git a/docs/WSL.md b/docs/WSL.md
-index 404bff542df8..0af1764f222e 100644
+index 404bff542df8..40a51924d6ef 100644
 --- a/docs/WSL.md
 +++ b/docs/WSL.md
 @@ -6,7 +6,7 @@ requires [WSLg](https://github.com/microsoft/wslg) (Windows 11, build 22000+).
@@ -1624,7 +1627,7 @@ index 404bff542df8..0af1764f222e 100644
  
  ```bash
 -git clone https://github.com/nesszer/Win-CodexBar.git
-+git clone https://github.com/junglesub/Win-CodexBar-patched.git
++git clone --branch personal-latest https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
  cd Win-CodexBar
  ./scripts/dev.sh
  ```
@@ -1863,7 +1866,7 @@ index 3701e1ed1a8b..ac18ed072236 100755
  [1.2.9]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.8...v1.2.9
  [1.2.8]: https://github.com/Finesssee/Win-CodexBar/compare/v1.2.7...v1.2.8
 diff --git a/rust/README.md b/rust/README.md
-index b0522079f6fd..f4cf08dd5585 100755
+index b0522079f6fd..011e243dd84c 100755
 --- a/rust/README.md
 +++ b/rust/README.md
 @@ -23,7 +23,7 @@ A Windows port of [CodexBar](https://github.com/steipete/CodexBar) - a system tr
@@ -1880,7 +1883,7 @@ index b0522079f6fd..f4cf08dd5585 100755
  ```powershell
  # Clone the repository
 -git clone https://github.com/Finesssee/Win-CodexBar.git
-+git clone https://github.com/junglesub/Win-CodexBar-patched.git
++git clone --branch personal-latest https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
  cd Win-CodexBar/rust
  
  # Build release version
