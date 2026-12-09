@@ -31,6 +31,7 @@ Current upstream base: see `fork/upstream-base`.
 | `0002-claude-login-test-pid-read` | Claude login test waits until the pid file is fully written | branch `fix/claude-login-test-pid-read` |
 | `0003-claude-cli-source-uses-cli-login` | Explicit CLI source for Claude uses the CLI login, not a saved cookie/token account | branch `fix/claude-cli-source-uses-cli-account` |
 | `0004-monthly-lane-pace` | Pace for the monthly (tertiary) lane in `usage` text/JSON and the dashboard | branch `feat/monthly-lane-pace` |
+| `0005-claude-walk-path-order` | Claude transcript walk in path order, so session counts don't depend on the file system | branch `fix/claude-walk-path-order` |
 | `0101-test-and-toolchain-fixes` | Clippy and test-fixture fixes for the fork's toolchain | not sent (needs the pinned toolchain to verify) |
 | `0102-claude-cli-without-oauth-fallback` | Claude CLI source never falls back to OAuth; workspace-trust prompt reported | no (policy) |
 | `0103-antigravity-local-only` | Remote OAuth compiled out, `agy` CLI usage, keep last good snapshot | no (policy) |
