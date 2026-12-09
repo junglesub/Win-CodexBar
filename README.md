@@ -1,5 +1,11 @@
 # Win-CodexBar fork: patch stack
 
+[![License](https://img.shields.io/github/license/junglesub/Win-CodexBar-patched)](LICENSE)
+[![Fork release](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/fork-release.yml/badge.svg?branch=main)](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/fork-release.yml)
+[![Upstream bump](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/upstream-bump.yml/badge.svg?branch=main)](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/upstream-bump.yml)
+[![Latest build](https://img.shields.io/github/release-date/junglesub/Win-CodexBar-patched?label=latest%20build)](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest)
+[![Upstream](https://img.shields.io/badge/upstream-nesszer%2FWin--CodexBar-blue)](https://github.com/nesszer/Win-CodexBar)
+
 This branch holds no upstream code. It holds what this fork changes, as
 patches and files applied onto a `nesszer/Win-CodexBar` commit to produce the
 fork's build tree. Syncing with upstream means re-applying the patches on the
