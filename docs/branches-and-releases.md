@@ -19,7 +19,7 @@ Tags:
 | --- | --- |
 | `vX.Y.Z+patched.N` | A published release: upstream app version `X.Y.Z`, `N`th release of it. Points at the built tree, version stamp included. |
 | `fork-build/<upstream>-<main>-patched.N` | Every fork tree that was built, published or not, so the build job can check it out. |
-| `personal-latest` | Legacy rolling prerelease. Still moved to each release so apps installed before versioned releases update; stop with `LEGACY_ROLLING_TAG: ""` in `fork-release.yml`, then delete it. |
+| `personal-latest` | Retired rolling prerelease of the old flow. No longer updated; apps installed from it need the latest release installed once by hand. |
 
 Retired branches: `personal` stays as it is (frozen, never merged into again)
 because existing one-line installs fetch `scripts/install-personal.ps1` from
@@ -154,11 +154,10 @@ older release as latest on GitHub rolls installed apps back to it.
 Tags and releases are created with `GITHUB_TOKEN`, which starts no workflows:
 the tree holds upstream's `release.yml`, which runs on `v*.*.*` tags.
 
-Transition from `personal-latest`: apps installed before versioned releases
-compare their build SHA with the `personal-latest` tag. Publishing still
-uploads the same files there and moves that tag, so those apps update once
-and then follow `releases/latest`. When every install has updated, set
-`LEGACY_ROLLING_TAG: ""` and delete the `personal-latest` release and tag.
+Apps installed before versioned releases read the retired `personal-latest`
+prerelease, which is no longer updated: install the latest release once by
+hand (`CodexBar-Setup.exe` installs over the old version), and from then on
+the app follows `releases/latest`.
 
 Publishing needs the repository variable `FORK_RELEASE_ENABLED=true`. Without
 it, and when dispatched with `publish` off, the build is kept as the workflow

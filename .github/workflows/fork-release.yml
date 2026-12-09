@@ -15,11 +15,6 @@
 #      installer and portable app under fixed names (CodexBar-Setup.exe,
 #      CodexBar-portable.exe), so releases/latest/download/<name> links work.
 #
-# Transition: apps installed before versioned releases still read the rolling
-# personal-latest prerelease and compare their build SHA with its tag. Until
-# they have updated, publish also refreshes personal-latest with the same
-# files (LEGACY_ROLLING_TAG; set it to "" to stop).
-#
 # Publishing is off until the repository variable FORK_RELEASE_ENABLED is
 # "true". Until then (and when dispatched with publish off, or from another
 # branch) the files are only kept as a workflow artifact.
@@ -50,7 +45,6 @@ concurrency:
 
 env:
   UPSTREAM_URL: https://github.com/nesszer/Win-CodexBar.git
-  LEGACY_ROLLING_TAG: personal-latest
 
 jobs:
   tree:
@@ -145,9 +139,7 @@ jobs:
         run: |
           # windows-release-build.ps1 stamps CODEXBAR_BUILD_SHA (the build
           # number in About) from GITHUB_SHA. GITHUB_SHA is the main commit
-          # here; the app must carry the tree commit the release tags, which
-          # apps from before versioned releases also compare with
-          # personal-latest.
+          # here; the app must carry the tree commit the release tags.
           $env:GITHUB_SHA = $env:TREE_SHA
           ./scripts/windows-release-build.ps1 `
             -Ref $env:TREE_SHA `
@@ -289,23 +281,3 @@ jobs:
             exit 1
           fi
           echo "Published $tag at $TREE_SHA." >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Refresh the legacy personal-latest release
-        if: steps.fresh.outputs.fresh == 'true' && env.LEGACY_ROLLING_TAG != ''
-        run: |
-          set -euo pipefail
-          tag=$LEGACY_ROLLING_TAG
-          names=(CodexBar-Setup.exe CodexBar-Setup.exe.sha256 CodexBar-portable.exe CodexBar-portable.exe.sha256)
-          gh release upload "$tag" "${names[@]/#/release-files/}" --clobber
-          for stale in $(gh release view "$tag" --json assets --jq '.assets[].name'); do
-            case " ${names[*]} " in
-              *" $stale "*) ;;
-              *) gh release delete-asset "$tag" "$stale" --yes ;;
-            esac
-          done
-          gh release edit "$tag" --title "Fork build $VERSION" --prerelease --latest=false \
-            --notes "Superseded by versioned releases: see the latest release. This prerelease only moves apps installed before v$VERSION onto them."
-          # Move the tag last: those apps compare their build SHA with it.
-          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f "sha=$TREE_SHA" -F force=true > /dev/null
-          moved=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)
-          [ "$moved" = "$TREE_SHA" ] || { echo "::error::Could not move $tag to $TREE_SHA."; exit 1; }
