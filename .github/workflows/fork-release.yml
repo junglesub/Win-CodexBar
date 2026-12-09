@@ -9,7 +9,8 @@
 # this repository's latest release and offers it when its tag is not the
 # version the app was built as. So this workflow
 #   1. builds the fork tree, stamps the version and pushes the commit as tag
-#      fork-build/<id>, so the build job can check it out,
+#      fork-build/<id>, so the build job can check it out (deleted again at
+#      the end of the run),
 #   2. compiles that commit on Windows, and
 #   3. tags it v<version> and publishes the release as latest, with the
 #      installer and portable app under fixed names (CodexBar-Setup.exe,
@@ -281,3 +282,19 @@ jobs:
             exit 1
           fi
           echo "Published $tag at $TREE_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+  # fork-build/* only lets the build job check out the tree. A published
+  # release keeps that commit under its v<version> tag, so the build tag goes
+  # once the run is over, published or not.
+  cleanup:
+    needs: [tree, build, publish]
+    if: always() && needs.tree.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Delete the build tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tree.outputs.tag }}
+        run: gh api --method DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"

@@ -18,7 +18,7 @@ Tags:
 | Tag | What it points at |
 | --- | --- |
 | `vX.Y.Z+patched.N` | A published release: upstream app version `X.Y.Z`, `N`th release of it. Points at the built tree, version stamp included. |
-| `fork-build/<upstream>-<main>-patched.N` | Every fork tree that was built, published or not, so the build job can check it out. |
+| `fork-build/<upstream>-<main>-patched.N` | Only while a release run is going: lets the build job check out the tree. Deleted at the end of the run; a published release keeps the commit under its `v` tag. |
 | `personal-latest` | Retired rolling prerelease of the old flow. No longer updated; apps installed from it need the latest release installed once by hand. |
 
 Retired branches: `personal` stays as it is (frozen, never merged into again)
@@ -138,7 +138,8 @@ script, personal docs) belong in `overlay/` instead of a patch.
    at 1 again). The version goes into both `Cargo.toml` files, `Cargo.lock`,
    `tauri.conf.json` and `package.json`, so About, `codexbar --version`, the
    installer and Windows' app list all show it. The tree is pushed as tag
-   `fork-build/<upstream>-<main>-patched.N`.
+   `fork-build/<upstream>-<main>-patched.N` for the build job; the run deletes
+   that tag when it ends.
 2. It compiles that commit on Windows and names the files
    `CodexBar-Setup.exe` and `CodexBar-portable.exe` (each with a `.sha256`),
    so `releases/latest/download/CodexBar-Setup.exe` always works.
