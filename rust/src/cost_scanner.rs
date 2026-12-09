@@ -860,19 +860,23 @@ impl CostScanner {
             Err(_) => return 1,
         };
 
+        // A request repeated across transcripts belongs to the first file
+        // that holds it, so the walk order decides the session count. Sort by
+        // path: directory listings are alphabetical on NTFS but not on every
+        // file system.
         let mut read_failures = 0u32;
+        let mut paths = Vec::new();
         for entry in entries {
+            match entry {
+                Ok(entry) => paths.push(entry.path()),
+                Err(_) => read_failures = read_failures.saturating_add(1),
+            }
+        }
+        paths.sort();
+        for path in paths {
             if is_cancelled(cancel) {
                 break;
             }
-            let entry = match entry {
-                Ok(entry) => entry,
-                Err(_) => {
-                    read_failures = read_failures.saturating_add(1);
-                    continue;
-                }
-            };
-            let path = entry.path();
             match fs::metadata(&path) {
                 Ok(metadata) if metadata.is_dir() => {
                     read_failures = read_failures
