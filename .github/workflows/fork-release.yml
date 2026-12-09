@@ -1,17 +1,28 @@
-# Builds the fork tree from main and publishes it as the rolling
-# personal-latest release that installed apps update from.
+# Builds the fork tree from main and publishes it as a versioned release.
 #
-# The updater contract (rust/src/updater.rs, patch 9001): an app is up to date
-# when the commit SHA compiled into it (CODEXBAR_BUILD_SHA) equals the commit
-# the personal-latest tag points at. So this workflow
-#   1. builds the fork tree commit and pushes it as tag fork-build/<id>, so the
-#      commit exists in this repository,
-#   2. compiles that exact commit with CODEXBAR_BUILD_SHA set to it, and
-#   3. moves personal-latest to that commit after the assets are uploaded.
+# Every release is upstream's app version plus "+patched.N", N counting the
+# releases of that upstream version: v0.70.0+patched.1, v0.70.0+patched.2, ...
+# scripts/stamp-version.sh writes the version into the tree as one commit, so
+# the app, the CLI and the installer all report it.
+#
+# The updater contract (rust/src/updater.rs, patch 9001): a release build reads
+# this repository's latest release and offers it when its tag is not the
+# version the app was built as. So this workflow
+#   1. builds the fork tree, stamps the version and pushes the commit as tag
+#      fork-build/<id>, so the build job can check it out,
+#   2. compiles that commit on Windows, and
+#   3. tags it v<version> and publishes the release as latest, with the
+#      installer and portable app under fixed names (CodexBar-Setup.exe,
+#      CodexBar-portable.exe), so releases/latest/download/<name> links work.
+#
+# Transition: apps installed before versioned releases still read the rolling
+# personal-latest prerelease and compare their build SHA with its tag. Until
+# they have updated, publish also refreshes personal-latest with the same
+# files (LEGACY_ROLLING_TAG; set it to "" to stop).
 #
 # Publishing is off until the repository variable FORK_RELEASE_ENABLED is
-# "true". Until then (and when dispatched with publish off) the installer is
-# only kept as a workflow artifact, so it can be tested first.
+# "true". Until then (and when dispatched with publish off, or from another
+# branch) the files are only kept as a workflow artifact.
 name: Fork release
 
 on:
@@ -22,10 +33,11 @@ on:
       - "overlay/**"
       - "fork/**"
       - "scripts/apply-fork.sh"
+      - "scripts/stamp-version.sh"
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish to personal-latest (needs FORK_RELEASE_ENABLED=true and a run from main)
+        description: Publish the release (needs FORK_RELEASE_ENABLED=true and a run from main)
         type: boolean
         default: true
 
@@ -38,7 +50,7 @@ concurrency:
 
 env:
   UPSTREAM_URL: https://github.com/nesszer/Win-CodexBar.git
-  RELEASE_TAG: personal-latest
+  LEGACY_ROLLING_TAG: personal-latest
 
 jobs:
   tree:
@@ -47,6 +59,7 @@ jobs:
       sha: ${{ steps.tree.outputs.sha }}
       tag: ${{ steps.tree.outputs.tag }}
       base: ${{ steps.tree.outputs.base }}
+      version: ${{ steps.tree.outputs.version }}
     steps:
       # Pushing the tree commit needs a token that may write commits touching
       # .github/workflows (the tree contains upstream's workflow files).
@@ -63,22 +76,32 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.token.outputs.token }}
 
-      - name: Build the fork tree and push it as a tag
+      - name: Build the fork tree, stamp its version and push it as a tag
         id: tree
         run: |
           base=$(cat fork/fork/upstream-base)
           git -C fork fetch --no-tags "$UPSTREAM_URL" "$base"
           git -C fork worktree add --detach "$GITHUB_WORKSPACE/tree" "$base"
           fork/scripts/apply-fork.sh "$GITHUB_WORKSPACE/tree"
+
+          # The next revision of this upstream version: one above the highest
+          # published vX.Y.Z+patched.N tag.
+          app=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' tree/rust/Cargo.toml | head -1)
+          last=$(git -C fork ls-remote --tags origin "refs/tags/v$app+patched.*" |
+            sed -n "s|.*refs/tags/v$app+patched\.\([0-9]*\)$|\1|p" | sort -n | tail -1)
+          revision=$(( ${last:-0} + 1 ))
+          version=$(fork/scripts/stamp-version.sh "$GITHUB_WORKSPACE/tree" "$revision")
+
           sha=$(git -C tree rev-parse HEAD)
-          tag="fork-build/${base:0:7}-${GITHUB_SHA:0:7}"
+          tag="fork-build/${base:0:7}-${GITHUB_SHA:0:7}-patched.$revision"
           git -C fork push origin "$sha:refs/tags/$tag"
           {
             echo "sha=$sha"
             echo "tag=$tag"
             echo "base=$base"
+            echo "version=$version"
           } >> "$GITHUB_OUTPUT"
-          echo "Fork tree $sha (upstream ${base:0:7}, main ${GITHUB_SHA:0:7}) pushed as $tag" >> "$GITHUB_STEP_SUMMARY"
+          echo "Fork tree $sha (upstream ${base:0:7}, main ${GITHUB_SHA:0:7}) stamped $version and pushed as $tag" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     needs: tree
@@ -120,20 +143,42 @@ jobs:
         env:
           TREE_SHA: ${{ needs.tree.outputs.sha }}
         run: |
-          # windows-release-build.ps1 stamps CODEXBAR_BUILD_SHA from GITHUB_SHA.
-          # GITHUB_SHA is the main commit here; the app must carry the tree
-          # commit that personal-latest will point at.
+          # windows-release-build.ps1 stamps CODEXBAR_BUILD_SHA (the build
+          # number in About) from GITHUB_SHA. GITHUB_SHA is the main commit
+          # here; the app must carry the tree commit the release tags, which
+          # apps from before versioned releases also compare with
+          # personal-latest.
           $env:GITHUB_SHA = $env:TREE_SHA
           ./scripts/windows-release-build.ps1 `
             -Ref $env:TREE_SHA `
             -RepoUrl $env:GITHUB_WORKSPACE `
             -WorkRoot "$env:RUNNER_TEMP\codexbar-release"
 
-      - name: Store release assets
+      - name: Name the release files
+        shell: powershell
+        env:
+          VERSION: ${{ needs.tree.outputs.version }}
+        run: |
+          # Fixed names, so releases/latest/download/<name> always works.
+          $assets = "$env:RUNNER_TEMP\codexbar-release\assets"
+          $out = "$env:RUNNER_TEMP\release-files"
+          New-Item -ItemType Directory -Force $out | Out-Null
+          foreach ($kind in @('Setup', 'portable')) {
+            $source = Join-Path $assets "CodexBar-$env:VERSION-$kind.exe"
+            if (-not (Test-Path -LiteralPath $source)) { throw "Missing $source" }
+            $name = "CodexBar-$kind.exe"
+            $target = Join-Path $out $name
+            Copy-Item -LiteralPath $source $target
+            $hash = (Get-FileHash -Algorithm SHA256 $target).Hash.ToLower()
+            "$hash  $name" | Set-Content -Encoding ascii "$target.sha256"
+          }
+          Get-ChildItem $out | Format-Table Name, Length -AutoSize
+
+      - name: Store release files
         uses: actions/upload-artifact@v4
         with:
           name: fork-release-assets
-          path: ${{ runner.temp }}\codexbar-release\assets\CodexBar-*
+          path: ${{ runner.temp }}\release-files\*
           if-no-files-found: error
           retention-days: 14
 
@@ -143,86 +188,124 @@ jobs:
       github.ref == 'refs/heads/main' &&
       vars.FORK_RELEASE_ENABLED == 'true' &&
       (github.event_name == 'push' || inputs.publish)
-    runs-on: windows-2025
+    runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
+    env:
+      # GITHUB_TOKEN on purpose: tags and releases it creates start no
+      # workflows, so upstream's release.yml (on v*.*.* tags) in the tree
+      # never runs here.
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TREE_SHA: ${{ needs.tree.outputs.sha }}
+      UPSTREAM_BASE: ${{ needs.tree.outputs.base }}
+      VERSION: ${{ needs.tree.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           name: fork-release-assets
-          path: release-assets
+          path: release-files
 
-      - name: Replace rolling release
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TREE_SHA: ${{ needs.tree.outputs.sha }}
-          TREE_TAG: ${{ needs.tree.outputs.tag }}
-          UPSTREAM_BASE: ${{ needs.tree.outputs.base }}
+      - name: Check that main has not moved
+        id: fresh
         run: |
-          $tag = $env:RELEASE_TAG
-          $assets = @(Get-ChildItem "$env:GITHUB_WORKSPACE\release-assets\CodexBar-*" -File |
-            Where-Object Name -Match '^(CodexBar-.+-(Setup|portable)\.exe)(\.sha256)?$' |
-            ForEach-Object FullName)
-          if ($assets.Count -ne 4) { throw "Expected four release assets, found $($assets.Count)." }
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "Skipping stale build of main $GITHUB_SHA; main is now $head." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "fresh=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "fresh=true" >> "$GITHUB_OUTPUT"
+          fi
 
-          function Assert-MainUnchanged {
-            $head = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha'
-            if ($LASTEXITCODE -ne 0) { throw 'Could not read the main branch head.' }
-            if ($head -ne $env:GITHUB_SHA) {
-              Write-Host "Skipping stale build of main $env:GITHUB_SHA; main is now $head."
-              exit 0
-            }
-          }
-          Assert-MainUnchanged
+      - name: Write the release notes
+        if: steps.fresh.outputs.fresh == 'true'
+        run: |
+          set -euo pipefail
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo "Win-CodexBar with this fork's patches, built for Windows x64."
+            echo
+            echo "- Version: \`$VERSION\`"
+            echo "- Upstream: [nesszer/Win-CodexBar@${UPSTREAM_BASE:0:7}](https://github.com/nesszer/Win-CodexBar/commit/$UPSTREAM_BASE)"
+            echo "- Patches: [main@${GITHUB_SHA:0:7}](https://github.com/$GH_REPO/tree/$GITHUB_SHA/patches)"
+            echo "- Build commit: \`$TREE_SHA\`"
 
-          $assetNames = @($assets | ForEach-Object { Split-Path -Leaf $_ })
-          $short = $env:TREE_SHA.Substring(0, 7)
-          $title = "Fork build ($short)"
-          $notes = @"
-          Automated fork build: upstream nesszer/Win-CodexBar $($env:UPSTREAM_BASE.Substring(0, 7)) with the patches from main $($env:GITHUB_SHA.Substring(0, 7)).
-          Source: tag $env:TREE_TAG (commit $env:TREE_SHA).
-          "@
+            # The pull request merged into main: its body says what changed
+            # (for an upstream bump: the upstream log and changed patches).
+            pr=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq '.[0].number // empty' || true)
+            if [ -n "$pr" ]; then
+              echo
+              echo "## Changes"
+              echo
+              echo "$(gh api "repos/$GH_REPO/pulls/$pr" --jq .title) (#$pr)"
+              echo
+              gh api "repos/$GH_REPO/pulls/$pr" --jq '.body // ""' | sed '/^🤖 Generated with/,$d'
+            fi
 
-          $releases = gh release list --limit 100 --json tagName | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Could not list releases.' }
-          $hadRelease = @($releases | Where-Object tagName -EQ $tag).Count -gt 0
+            echo
+            echo "## Patches"
+            echo
+            for patch in patches/*.patch; do
+              subject=$(sed -n 's/^Subject: \[PATCH[^]]*\] //p' "$patch" | head -1)
+              echo "- \`$(basename "$patch")\`: $subject"
+            done
+            echo
+            echo "The installer is unsigned, so Windows SmartScreen asks once (More info, then Run anyway). Installed apps update from this repository's latest release."
+          } > "$notes"
+          cat "$notes" >> "$GITHUB_STEP_SUMMARY"
 
-          Assert-MainUnchanged
-          if ($hadRelease) {
-            $existingNames = @(gh release view $tag --json assets --jq '.assets[].name')
-            if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the existing release assets.' }
-            gh release upload $tag @assets --clobber
-            if ($LASTEXITCODE -ne 0) { throw 'Could not upload the release assets.' }
-            foreach ($staleName in @($existingNames | Where-Object { $_ -notin $assetNames })) {
-              gh release delete-asset $tag $staleName --yes
-              if ($LASTEXITCODE -ne 0) { throw "Could not remove superseded asset $staleName." }
-            }
-          } else {
-            gh release create $tag @assets --target $env:TREE_SHA --title $title --notes $notes --prerelease --latest=false
-            if ($LASTEXITCODE -ne 0) { throw 'Could not create the release.' }
-          }
+      - name: Tag the build and publish the release as latest
+        if: steps.fresh.outputs.fresh == 'true'
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          existing=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" \
+            --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")
+          if [ -z "$existing" ]; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f "ref=refs/tags/$tag" -f "sha=$TREE_SHA" > /dev/null
+          elif [ "$existing" != "$TREE_SHA" ]; then
+            echo "::error::$tag already points at $existing, not $TREE_SHA."
+            exit 1
+          fi
 
-          $publishedNames = @(gh release view $tag --json assets --jq '.assets[].name')
-          $difference = @(Compare-Object $assetNames $publishedNames)
-          if ($LASTEXITCODE -ne 0 -or $publishedNames.Count -ne 4 -or $difference.Count -ne 0) {
-            throw "Release has $($publishedNames.Count) assets instead of the expected four."
-          }
-          gh release edit $tag --title $title --notes $notes --prerelease --latest=false
-          if ($LASTEXITCODE -ne 0) { throw 'Could not update the release metadata.' }
+          files=(release-files/CodexBar-Setup.exe release-files/CodexBar-Setup.exe.sha256
+                 release-files/CodexBar-portable.exe release-files/CodexBar-portable.exe.sha256)
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber
+            gh release edit "$tag" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          else
+            # gh uploads to a draft and publishes it once every file is up.
+            gh release create "$tag" "${files[@]}" --verify-tag \
+              --title "Win-CodexBar-patched $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi
 
-          # Move the tag last: installed apps compare their build SHA with it,
-          # so it must only move once the matching installer is uploaded.
-          $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the release tag.' }
-          $current = @($refs | Where-Object ref -EQ "refs/tags/$tag" | ForEach-Object { $_.object.sha })[0]
-          if ([string]::IsNullOrWhiteSpace("$current")) {
-            gh api --method POST "repos/$env:GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$env:TREE_SHA" *> $null
-          } else {
-            gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f "sha=$env:TREE_SHA" -F force=true *> $null
-          }
-          $refs = gh api "repos/$env:GITHUB_REPOSITORY/git/matching-refs/tags/$tag" | ConvertFrom-Json
-          $moved = @($refs | Where-Object ref -EQ "refs/tags/$tag" | ForEach-Object { $_.object.sha })[0]
-          if ($moved -ne $env:TREE_SHA) { throw "Could not move $tag to $env:TREE_SHA." }
-          Write-Host "Published $tag at $env:TREE_SHA."
+          latest=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          if [ "$latest" != "$tag" ]; then
+            echo "::error::The latest release is $latest, not $tag."
+            exit 1
+          fi
+          echo "Published $tag at $TREE_SHA." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Refresh the legacy personal-latest release
+        if: steps.fresh.outputs.fresh == 'true' && env.LEGACY_ROLLING_TAG != ''
+        run: |
+          set -euo pipefail
+          tag=$LEGACY_ROLLING_TAG
+          names=(CodexBar-Setup.exe CodexBar-Setup.exe.sha256 CodexBar-portable.exe CodexBar-portable.exe.sha256)
+          gh release upload "$tag" "${names[@]/#/release-files/}" --clobber
+          for stale in $(gh release view "$tag" --json assets --jq '.assets[].name'); do
+            case " ${names[*]} " in
+              *" $stale "*) ;;
+              *) gh release delete-asset "$tag" "$stale" --yes ;;
+            esac
+          done
+          gh release edit "$tag" --title "Fork build $VERSION" --prerelease --latest=false \
+            --notes "Superseded by versioned releases: see the latest release. This prerelease only moves apps installed before v$VERSION onto them."
+          # Move the tag last: those apps compare their build SHA with it.
+          gh api --method PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f "sha=$TREE_SHA" -F force=true > /dev/null
+          moved=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)
+          [ "$moved" = "$TREE_SHA" ] || { echo "::error::Could not move $tag to $TREE_SHA."; exit 1; }

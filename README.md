@@ -1,10 +1,8 @@
 # Win-CodexBar fork: patch stack
 
-[![License](https://img.shields.io/github/license/junglesub/Win-CodexBar-patched)](LICENSE)
-[![Fork release](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/fork-release.yml/badge.svg?branch=main)](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/fork-release.yml)
-[![Upstream bump](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/upstream-bump.yml/badge.svg?branch=main)](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/upstream-bump.yml)
-[![Latest build](https://img.shields.io/github/release-date/junglesub/Win-CodexBar-patched?label=latest%20build)](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest)
-[![Upstream](https://img.shields.io/badge/upstream-nesszer%2FWin--CodexBar-blue)](https://github.com/nesszer/Win-CodexBar)
+[![Release](https://img.shields.io/github/v/release/junglesub/Win-CodexBar-patched)](https://github.com/junglesub/Win-CodexBar-patched/releases/latest)
+[![Release workflow](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/fork-release.yml/badge.svg)](https://github.com/junglesub/Win-CodexBar-patched/actions/workflows/fork-release.yml)
+[![License: MIT](https://img.shields.io/github/license/junglesub/Win-CodexBar-patched)](LICENSE)
 
 This branch holds no upstream code. It holds what this fork changes, as
 patches and files applied onto a `nesszer/Win-CodexBar` commit to produce the
@@ -23,8 +21,9 @@ Current upstream base: see `fork/upstream-base`.
 | `overlay/` | Fork-only files copied in: personal workflows, installer, `docs/personal/`, design specs. |
 | `scripts/apply-fork.sh` | Applies the patches with `git am -3 --keep-cr`, then the deletions and overlay. Skips patches upstream already has. |
 | `scripts/export-patches.sh` | Writes the commits of a built tree back over `patches/`. |
+| `scripts/stamp-version.sh` | Writes the release version (`X.Y.Z+patched.N`) into a built tree as one commit (what the release workflow runs). |
 | `scripts/bump-upstream.sh` | Moves the stack to a newer upstream commit (what the bump workflow runs). |
-| `.github/workflows/` | `upstream-bump.yml` (daily bump PR), `fork-check.yml` (PR tests), `fork-release.yml` (build and publish `personal-latest`). |
+| `.github/workflows/` | `upstream-bump.yml` (daily bump PR), `fork-check.yml` (PR tests), `fork-release.yml` (build and publish a `vX.Y.Z+patched.N` release). |
 | `docs/branches-and-releases.md` | Branches, the bump PR, resolving conflicts, editing patches, releases, settings, renaming. **Start here.** |
 | `tools/` | How the 01NN/9NNN patches were first cut from `personal` (`split_delta.py`, `build_stack.sh`, commit messages). |
 | `LICENSE` | MIT license: upstream's copyright notice plus one for this fork's changes. |
@@ -44,7 +43,7 @@ Current upstream base: see `fork/upstream-base`.
 | `0103-antigravity-local-only` | Remote OAuth compiled out, `agy` CLI usage, keep last good snapshot | no (policy) |
 | `0104-usage-pace-lanes` | Elapsed/reset times, per-lane pace in provider detail, hidden Codex Spark rows | parts, later |
 | `0105-float-bar` | Three-slot used-quota strip and Float Bar options | options maybe (opt-in redesign) |
-| `9001-fork-identity-updater` | `personal-latest` SHA updater, URLs, installer metadata, release scripts, the fork's README, AGENTS "This fork" section, privacy and clone instructions | no |
+| `9001-fork-identity-updater` | Updater that follows this fork's latest release, URLs, installer metadata, release scripts, the fork's README, AGENTS "This fork" section, privacy and clone instructions | no |
 
 The 00NN patches are the format-patch output of their PR branches, so the
 patch and the PR stay the same change. When a PR changes in review, export
@@ -66,7 +65,8 @@ overlay files.
 See [`docs/branches-and-releases.md`](docs/branches-and-releases.md). In short:
 a daily workflow keeps one "Bump upstream" pull request open; merging it (or
 any change to `patches/`, `overlay/` or `fork/`) builds the fork on Windows
-and publishes `personal-latest`, which installed apps update from.
+and publishes it as release `vX.Y.Z+patched.N`, marked latest, which
+installed apps update from.
 
 ## Tests
 

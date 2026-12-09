@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Stamps a release version onto a built fork tree and commits it.
+#
+#   scripts/stamp-version.sh <tree-dir> <revision>
+#
+# The version is upstream's app version from rust/Cargo.toml plus
+# "+patched.<revision>", for example 0.70.0+patched.3. It is written to every
+# place the app, the CLI and the installer read their version from, so About,
+# `codexbar --version`, the installer and Windows' app list all show it, and
+# the updater compares it with the latest release's tag.
+#
+# Prints the version. The commit uses the same fixed committer as
+# apply-fork.sh, so a re-run on the same tree gives the same SHA.
+set -euo pipefail
+
+tree=${1:?usage: stamp-version.sh <tree-dir> <revision>}
+revision=${2:?usage: stamp-version.sh <tree-dir> <revision>}
+[[ $revision =~ ^[1-9][0-9]*$ ]] || { echo "revision must be a positive integer: $revision" >&2; exit 1; }
+
+cd "$tree"
+base=$(sed -n 's/^version = "\([0-9]*\.[0-9]*\.[0-9]*\)"$/\1/p' rust/Cargo.toml | head -1)
+[[ -n $base ]] || { echo "no X.Y.Z version in rust/Cargo.toml" >&2; exit 1; }
+version="$base+patched.$revision"
+
+# Cargo.toml of both workspace members: the first `version =` line is the
+# package's own.
+for manifest in rust/Cargo.toml apps/desktop-tauri/src-tauri/Cargo.toml; do
+  sed -i "0,/^version = \"$base\"\$/s//version = \"$version\"/" "$manifest"
+done
+# Cargo.lock entries of the two workspace members.
+for crate in codexbar codexbar-desktop-tauri; do
+  sed -i "/^name = \"$crate\"\$/{n;s/^version = \"$base\"\$/version = \"$version\"/}" Cargo.lock
+done
+# Tauri config and the desktop package.
+for json in apps/desktop-tauri/src-tauri/tauri.conf.json apps/desktop-tauri/package.json; do
+  sed -i "0,/^  \"version\": \"$base\",\$/s//  \"version\": \"$version\",/" "$json"
+done
+
+changed=$(git diff --numstat | awk '{ n += $1 } END { print n + 0 }')
+if [[ $changed -ne 6 ]]; then
+  git diff --stat >&2
+  echo "expected 6 version lines in 5 files, changed $changed" >&2
+  exit 1
+fi
+
+export GIT_COMMITTER_NAME="Win-CodexBar fork build"
+export GIT_COMMITTER_EMAIL="fork-build@users.noreply.github.com"
+export GIT_COMMITTER_DATE="$(git log -1 --format=%cI)"
+git -c user.name="$GIT_COMMITTER_NAME" -c user.email="$GIT_COMMITTER_EMAIL" \
+  commit --quiet -a --date="$GIT_COMMITTER_DATE" -m "Release $version"
+echo "$version"

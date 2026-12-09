@@ -7,11 +7,11 @@ Release builds embed their commit SHA and compare it with the fork's
 personal-latest tag. URLs, installer metadata, About text and release
 scripts name junglesub/Win-CodexBar; upstream credit stays.
 ---
- .coderabbit.yaml                              | 177 ++---
+ .coderabbit.yaml                              | 177 ++----
  .github/workflows/pr-check.yml                |  49 +-
  .gitignore                                    |   4 +
  AGENTS.md                                     |   9 +
- README.md                                     | 355 ++++------
+ README.md                                     | 356 ++++-------
  apps/desktop-tauri/src-tauri/build.rs         |   8 +
  .../src-tauri/src/commands/system.rs          |   8 +-
  .../src-tauri/src/commands/tests.rs           |   8 +-
@@ -23,7 +23,7 @@ scripts name junglesub/Win-CodexBar; upstream credit stays.
  docs/WSL.md                                   |   2 +-
  rust/CHANGELOG.md                             |   2 +-
  rust/Cargo.toml                               |   2 +-
- rust/README.md                                |  10 +-
+ rust/README.md                                |  11 +-
  rust/build.rs                                 |   9 +
  rust/installer/codexbar.iss                   |   8 +-
  rust/src/locale/en-US.ftl                     |   2 +-
@@ -37,7 +37,7 @@ scripts name junglesub/Win-CodexBar; upstream credit stays.
  rust/src/locale/uk-UA.ftl                     |   2 +-
  rust/src/locale/zh-CN.ftl                     |   2 +-
  rust/src/locale/zh-TW.ftl                     |   2 +-
- rust/src/updater.rs                           | 657 +++++++++++++-----
+ rust/src/updater.rs                           | 585 +++++++++++++-----
  rust/wix/main.wxs                             |   2 +-
  scripts/gh-safe.sh                            |  61 +-
  scripts/gh-safe.tests.sh                      | 164 +----
@@ -45,7 +45,7 @@ scripts name junglesub/Win-CodexBar; upstream credit stays.
  scripts/release-pipeline-common.ps1           |   4 +-
  scripts/release-pipeline.tests.ps1            |  90 ++-
  scripts/windows-release-build.ps1             |  12 +-
- 38 files changed, 1057 insertions(+), 880 deletions(-)
+ 38 files changed, 989 insertions(+), 878 deletions(-)
 
 diff --git a/.coderabbit.yaml b/.coderabbit.yaml
 index 120c63fd474b..1689cffcd634 100644
@@ -336,7 +336,7 @@ index 19ed5d725e07..1e89bfa9bd2b 100755
  !/scripts/win-config-tools/
  /scripts/win-config-tools/**/__pycache__/
 diff --git a/AGENTS.md b/AGENTS.md
-index c83596eab978..ee2d8bc5911d 100755
+index c83596eab978..ed91957721d8 100755
 --- a/AGENTS.md
 +++ b/AGENTS.md
 @@ -2,6 +2,15 @@
@@ -348,18 +348,18 @@ index c83596eab978..ee2d8bc5911d 100755
 +This tree is built from `junglesub/Win-CodexBar-patched`: upstream `nesszer/Win-CodexBar` plus the patches on that repository's `main` branch. Where this file and the fork differ, the fork wins:
 +
 +- Change the fork through its patches, not with commits on this tree: see `docs/branches-and-releases.md` on the fork's `main` branch.
-+- CI and releases: the CircleCI, Blacksmith and interaction-guard setup below is upstream's. This fork has none of it. Its checks and the rolling `personal-latest` release run from the workflows on the fork's `main` branch.
++- CI and releases: the CircleCI, Blacksmith and interaction-guard setup below is upstream's. This fork has none of it. Its checks and its releases (`vX.Y.Z+patched.N`) run from the workflows on the fork's `main` branch.
 +- GitHub writes: `scripts/gh-safe.sh` is bound to `junglesub/Win-CodexBar-patched`. Treat `nesszer/Win-CodexBar` and `steipete/CodexBar` as read-only unless the user asks for a write there in the current task.
-+- Product rules the fork keeps on every upstream update (Float Bar three-slot display, Antigravity without remote OAuth, the Claude CLI source without OAuth fallback, the `personal-latest` updater) are the patches listed in the fork's `main` README.
++- Product rules the fork keeps on every upstream update (Float Bar three-slot display, Antigravity without remote OAuth, the Claude CLI source without OAuth fallback, the updater that follows this fork's latest release) are the patches listed in the fork's `main` README.
 +
  ## How to use this file
  
  - Read the code before you rely on memory or on a doc. The sources of truth are `apps/desktop-tauri` and `rust/src`. When a doc and the code disagree, the code wins; fix the doc.
 diff --git a/README.md b/README.md
-index 43d9ffa7554f..cb1530f28f3a 100755
+index 43d9ffa7554f..2e5e2971a358 100755
 --- a/README.md
 +++ b/README.md
-@@ -1,269 +1,160 @@
+@@ -1,269 +1,161 @@
 -# Win-CodexBar
 +# Win-CodexBar — Personal Float Bar Fork
  
@@ -368,7 +368,7 @@ index 43d9ffa7554f..cb1530f28f3a 100755
  
 -Win-CodexBar is a Windows tray app that shows how much of your AI coding-tool quota you have used, without opening each provider's dashboard. It is a Windows port of [CodexBar](https://github.com/steipete/CodexBar) for macOS. The app is a Tauri 2 and React shell on top of shared Rust provider code.
 +[Website](https://junglesub.github.io/Win-CodexBar-patched/) ·
-+[Personal release](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest) ·
++[Latest release](https://github.com/junglesub/Win-CodexBar-patched/releases/latest) ·
 +[Repository](https://github.com/junglesub/Win-CodexBar-patched) ·
 +[Windows upstream](https://github.com/nesszer/Win-CodexBar) ·
 +[Original macOS project](https://github.com/steipete/CodexBar)
@@ -607,8 +607,8 @@ index 43d9ffa7554f..cb1530f28f3a 100755
 +```
  
 -</details>
-+For manual installation, download either `CodexBar-*-Setup.exe` or the portable
-+`.exe` from the [personal release](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest).
++For manual installation, download either `CodexBar-Setup.exe` or the portable
++`CodexBar-portable.exe` from the [latest release](https://github.com/junglesub/Win-CodexBar-patched/releases/latest).
 +Setup includes the desktop app, CLI, and runtime bootstrappers. Portable is one
 +desktop executable and expects WebView2 and the VC++ runtime to already exist.
  
@@ -644,13 +644,14 @@ index 43d9ffa7554f..cb1530f28f3a 100755
 +Tools (**Desktop development with C++**), and WebView2 Runtime.
  
 -You need Rust (stable, `x86_64-pc-windows-msvc`), the Visual Studio C++ build tools, Node.js and pnpm. `scripts/dev.ps1` checks that `cargo` and `pnpm.cmd` are on `PATH` (and `dlltool` on GNU hosts) but installs nothing. Clone from the folder that should hold the repo; the remaining commands run from the cloned repo root:
-+`personal-latest` is the source of the current release. The repository's `main`
-+branch holds the fork's patches instead; to change the fork, see
-+`docs/branches-and-releases.md` there.
++Each release is tagged `vX.Y.Z+patched.N` on its source. Clone the tag of the
++[latest release](https://github.com/junglesub/Win-CodexBar-patched/releases/latest) (the command below uses an example tag).
++The repository's `main` branch holds the fork's patches instead; to change the
++fork, see `docs/branches-and-releases.md` there.
  
  ```powershell
 -git clone https://github.com/nesszer/Win-CodexBar.git
-+git clone --branch personal-latest https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
++git clone --branch v0.70.0+patched.1 https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
  cd Win-CodexBar
 +
 +nvm install 24
@@ -749,9 +750,9 @@ index 43d9ffa7554f..cb1530f28f3a 100755
 +originally created for macOS by [steipete/CodexBar](https://github.com/steipete/CodexBar).
  
 -MIT, same as the original CodexBar.
-+GitHub Actions release builds check the rolling
-+[personal release](https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest)
-+and can download and install a newer build. Local development builds skip update checks.
++Release builds check this repository's
++[latest release](https://github.com/junglesub/Win-CodexBar-patched/releases/latest)
++and can download and install it when it differs from the installed version. Local development builds skip update checks.
 diff --git a/apps/desktop-tauri/src-tauri/build.rs b/apps/desktop-tauri/src-tauri/build.rs
 index 7aaf4af1b158..a5063950d8de 100644
 --- a/apps/desktop-tauri/src-tauri/build.rs
@@ -832,7 +833,7 @@ index 93f16d499719..0843dfdd9d19 100644
      fn toggle_float_bar_routes_to_toggle_action() {
          let action = resolve_menu_action("toggle_float_bar").expect("float bar action");
 diff --git a/apps/desktop-tauri/src/App.test.tsx b/apps/desktop-tauri/src/App.test.tsx
-index e5327c00f004..ff8e627c42f6 100644
+index e5327c00f004..82e1cc62d03e 100644
 --- a/apps/desktop-tauri/src/App.test.tsx
 +++ b/apps/desktop-tauri/src/App.test.tsx
 @@ -232,6 +232,34 @@ describe("App window-label routing", () => {
@@ -846,7 +847,7 @@ index e5327c00f004..ff8e627c42f6 100644
 +    );
 +    tauriMocks.checkForUpdates.mockResolvedValue({
 +      status: "available",
-+      version: "personal-latest-1234567",
++      version: "v0.70.0+patched.2",
 +      error: null,
 +      progress: null,
 +      releaseUrl: null,
@@ -871,7 +872,7 @@ index e5327c00f004..ff8e627c42f6 100644
      // main's surface-mode machine only holds Hidden/Settings outside proof
      // mode — it never reports "trayPanel" — so the
 diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
-index bc090952985a..767111ed52c9 100644
+index bc090952985a..74bdd347f60e 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.test.tsx
 @@ -12,6 +12,16 @@ const updateMocks = vi.hoisted(() => ({
@@ -1003,10 +1004,10 @@ index bc090952985a..767111ed52c9 100644
 +  it("renders update available state and download action", async () => {
 +    updateMocks.updateState = {
 +      status: "available",
-+      version: "personal-latest-1ebb612",
++      version: "v0.70.0+patched.2",
 +      error: null,
 +      progress: null,
-+      releaseUrl: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest",
++      releaseUrl: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/v0.70.0+patched.2",
 +      canDownload: true,
 +      canApply: false,
 +      lastCheckedAt: null,
@@ -1025,10 +1026,10 @@ index bc090952985a..767111ed52c9 100644
 +  it("renders update ready state and apply action", async () => {
 +    updateMocks.updateState = {
 +      status: "ready",
-+      version: "personal-latest-1ebb612",
++      version: "v0.70.0+patched.2",
 +      error: null,
 +      progress: null,
-+      releaseUrl: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest",
++      releaseUrl: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/v0.70.0+patched.2",
 +      canDownload: false,
 +      canApply: true,
 +      lastCheckedAt: null,
@@ -1052,13 +1053,13 @@ index bc090952985a..767111ed52c9 100644
        "toggle--switch",
      );
 -    expect(screen.getByRole("combobox", { name: "UpdateChannelChoice" })).toHaveValue("stable");
-+    // Personal: the rolling `personal-latest` channel has no stable/beta split.
++    // Fork: one release line (the latest release), so no stable/beta split.
 +    expect(screen.queryByRole("combobox", { name: "UpdateChannelChoice" })).toBeNull();
      expect(screen.getByRole("button", { name: "AboutCheckForUpdates" })).toBeEnabled();
    });
  });
 diff --git a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
-index 359acaeda55b..0fd6ea3cc85d 100644
+index 359acaeda55b..34b2420e8902 100644
 --- a/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
 +++ b/apps/desktop-tauri/src/surfaces/settings/tabs/AboutTab.tsx
 @@ -2,15 +2,15 @@ import { useEffect, useState } from "react";
@@ -1118,12 +1119,12 @@ index 359acaeda55b..0fd6ea3cc85d 100644
 -            onChange={(v) => set({ updateChannel: v as UpdateChannel })}
 -          />
 -        </Field>
-+        {/* Personal: the rolling `personal-latest` channel has no stable/beta split. */}
++        {/* Fork: one release line (the latest release), so no stable/beta split. */}
          <div className="settings-group__row settings-group__row--split">
            <span className="about-update-msg">
              {t("Version")} {appInfo.version}
 diff --git a/docs/PRIVACY.md b/docs/PRIVACY.md
-index ba42f520683f..103d1585efc4 100644
+index ba42f520683f..919f983add0c 100644
 --- a/docs/PRIVACY.md
 +++ b/docs/PRIVACY.md
 @@ -3,19 +3,20 @@
@@ -1147,10 +1148,10 @@ index ba42f520683f..103d1585efc4 100644
 -  usage data attached.
 +- Everything the app reads or stores stays on your device unless it contacts a
 +  provider you configured or checks the fork's GitHub release channel.
-+- Release builds check the `junglesub/Win-CodexBar-patched` `personal-latest` tag for a
-+  different commit SHA. If enabled in settings, the app can download and apply
++- Release builds check the latest `junglesub/Win-CodexBar-patched` release for a
++  different version. If enabled in settings, the app can download and apply
 +  the published installer after SHA-256 verification. Local development builds
-+  without an embedded commit SHA skip update checks.
++  (no `+patched.N` in their version) skip update checks.
  
  ## What the app collects
  
@@ -1174,8 +1175,8 @@ index ba42f520683f..103d1585efc4 100644
 -you enable a provider or trigger an update check.
 +2. **The in-app updater in release builds.** After startup, and when you invoke
 +   a manual check from About or the tray menu, the app contacts GitHub's API for
-+   the `junglesub/Win-CodexBar-patched` `personal-latest` tag. When that tag points to a
-+   different commit, it reads the corresponding release metadata. If
++   the latest `junglesub/Win-CodexBar-patched` release. When its tag names a
++   different version than the installed one, it offers that release. If
 +   auto-download is enabled, it downloads the installer asset and verifies its
 +   published SHA-256 digest before making it available for application.
 +3. **The optional PowerShell installer, when you run it.** The
@@ -1199,7 +1200,7 @@ index ba42f520683f..103d1585efc4 100644
 +No analytics vendor, crash-reporting service, or advertising service receives
 +data from Win-CodexBar. The external parties that can see a request are (a) the
 +AI providers you deliberately configure and (b) GitHub when the release-build
-+updater or optional PowerShell installer accesses `personal-latest`.
++updater or optional PowerShell installer reads the latest release.
  
  ## Retention
  
@@ -1210,7 +1211,7 @@ index ba42f520683f..103d1585efc4 100644
 -<https://github.com/nesszer/Win-CodexBar/issues>.
 +<https://github.com/junglesub/Win-CodexBar-patched/issues>.
 diff --git a/docs/WSL.md b/docs/WSL.md
-index 404bff542df8..40a51924d6ef 100644
+index 404bff542df8..d3d1587e3164 100644
 --- a/docs/WSL.md
 +++ b/docs/WSL.md
 @@ -6,7 +6,7 @@ requires [WSLg](https://github.com/microsoft/wslg) (Windows 11, build 22000+).
@@ -1218,7 +1219,7 @@ index 404bff542df8..40a51924d6ef 100644
  
  ```bash
 -git clone https://github.com/nesszer/Win-CodexBar.git
-+git clone --branch personal-latest https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
++git clone --branch v0.70.0+patched.1 https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
  cd Win-CodexBar
  ./scripts/dev.sh
  ```
@@ -1249,7 +1250,7 @@ index 9143bb84c9de..43a81b69ad73 100755
  categories = ["command-line-utilities"]
  
 diff --git a/rust/README.md b/rust/README.md
-index b0522079f6fd..011e243dd84c 100755
+index b0522079f6fd..0f1f9195efc1 100755
 --- a/rust/README.md
 +++ b/rust/README.md
 @@ -23,7 +23,7 @@ A Windows port of [CodexBar](https://github.com/steipete/CodexBar) - a system tr
@@ -1261,16 +1262,17 @@ index b0522079f6fd..011e243dd84c 100755
  
  - Recommended: `CodexBar-<version>-Setup.exe`
    - This installer now installs the required Microsoft Visual C++ runtime and Microsoft Edge WebView2 Runtime on clean Windows machines before launching CodexBar.
-@@ -42,7 +42,7 @@ Requirements:
+@@ -42,7 +42,8 @@ Requirements:
  
  ```powershell
  # Clone the repository
 -git clone https://github.com/Finesssee/Win-CodexBar.git
-+git clone --branch personal-latest https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
++# Use the tag of the latest release, for example v0.70.0+patched.1
++git clone --branch v0.70.0+patched.1 https://github.com/junglesub/Win-CodexBar-patched.git Win-CodexBar
  cd Win-CodexBar/rust
  
  # Build release version
-@@ -68,11 +68,15 @@ codexbar.exe
+@@ -68,11 +69,15 @@ codexbar.exe
  This launches the system tray application:
  - Click the tray icon to show the usage panel
  - Use Settings to pick English or Chinese in `General`
@@ -1279,7 +1281,7 @@ index b0522079f6fd..011e243dd84c 100755
  - Use the Cookies, API Keys, or provider account sections to recover credentials if status stops updating
  - Use the About button for version info
  
-+GitHub Actions release builds check `personal-latest` for a newer build.
++Release builds check this repository's latest release for a different version.
 +Updates can be checked from About or the tray menu, downloaded in the
 +background, and installed immediately or on quit. Local development builds
 +skip update checks.
@@ -1497,10 +1499,10 @@ index 8689f2acc7ea..df5142cc7180 100644
  AboutLinkGitHub = GitHub
  AboutLinkWebsite = 官網
 diff --git a/rust/src/updater.rs b/rust/src/updater.rs
-index a95f2230900f..b1cf6529fdf4 100755
+index a95f2230900f..7b39fbfbc6a9 100755
 --- a/rust/src/updater.rs
 +++ b/rust/src/updater.rs
-@@ -4,10 +4,48 @@
+@@ -4,11 +4,36 @@
  use crate::settings::UpdateChannel;
  use serde::Deserialize;
  use std::path::{Path, PathBuf};
@@ -1510,47 +1512,35 @@ index a95f2230900f..b1cf6529fdf4 100755
 -const GITHUB_REPO: &str = "nesszer/Win-CodexBar";
 +const GITHUB_API_URL: &str = "https://api.github.com";
 +const GITHUB_REPO: &str = "junglesub/Win-CodexBar-patched";
-+const PERSONAL_LATEST_TAG: &str = "personal-latest";
  const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
-+const COMPILED_BUILD_SHA: Option<&str> = option_env!("CODEXBAR_BUILD_SHA");
-+
-+/// Returns the compile-time injected build SHA, if set.
-+fn current_build_sha() -> Option<&'static str> {
-+    COMPILED_BUILD_SHA.map(str::trim).filter(|s| !s.is_empty())
-+}
-+
-+/// Check if a local build ID matches the remote Git commit SHA.
-+fn is_same_build_id(current_sha: &str, remote_sha: &str) -> bool {
-+    let current = current_sha.trim();
-+    let remote = remote_sha.trim();
-+    if current.is_empty() || remote.is_empty() {
-+        return false;
-+    }
-+    if current.eq_ignore_ascii_case(remote) {
-+        return true;
-+    }
-+    if current.len() >= 7 && remote.len() >= 7 {
-+        if current.len() < remote.len()
-+            && remote
-+                .to_ascii_lowercase()
-+                .starts_with(&current.to_ascii_lowercase())
-+        {
-+            return true;
-+        }
-+        if remote.len() < current.len()
-+            && current
-+                .to_ascii_lowercase()
-+                .starts_with(&remote.to_ascii_lowercase())
-+        {
-+            return true;
-+        }
-+    }
-+    false
-+}
  
++/// The version of a fork release build, if this is one.
++///
++/// The fork's release workflow stamps `X.Y.Z+patched.N` onto every build it
++/// publishes. Local and dev builds keep upstream's plain version and do not
++/// check for updates.
++fn release_build_version() -> Option<&'static str> {
++    is_fork_release_version(CURRENT_VERSION).then_some(CURRENT_VERSION)
++}
++
++fn is_fork_release_version(version: &str) -> bool {
++    version.contains("+patched.")
++}
++
++/// Whether a release tag (`vX.Y.Z+patched.N`) names the version this app was
++/// built as. Any other latest release is offered as an update, so marking an
++/// older release as latest rolls installed apps back to it.
++fn is_same_release(current_version: &str, tag_name: &str) -> bool {
++    let tag = tag_name.trim();
++    tag.strip_prefix('v')
++        .unwrap_or(tag)
++        .eq_ignore_ascii_case(current_version.trim())
++}
++
  /// State of the update download process
  #[derive(Debug, Clone, PartialEq, Default)]
-@@ -36,7 +74,12 @@ pub struct UpdateInfo {
+ pub enum UpdateState {
+@@ -36,7 +61,12 @@ pub struct UpdateInfo {
      pub version: String,
      pub download_url: String,
      pub expected_sha256: Option<String>,
@@ -1563,24 +1553,7 @@ index a95f2230900f..b1cf6529fdf4 100755
      pub release_notes: String,
      pub delivery: UpdateDelivery,
  }
-@@ -51,6 +94,16 @@ impl UpdateInfo {
-     }
- }
- 
-+#[derive(Debug, Deserialize)]
-+struct GitHubTagRef {
-+    object: GitHubTagObject,
-+}
-+
-+#[derive(Debug, Deserialize)]
-+struct GitHubTagObject {
-+    sha: String,
-+}
-+
- #[derive(Debug, Deserialize)]
- struct GitHubRelease {
-     tag_name: String,
-@@ -69,41 +122,78 @@ struct GitHubAsset {
+@@ -69,41 +99,54 @@ struct GitHubAsset {
      digest: Option<String>,
  }
  
@@ -1589,12 +1562,12 @@ index a95f2230900f..b1cf6529fdf4 100755
  ///
 -/// When `channel` is `UpdateChannel::Beta`, includes pre-release versions.
 -/// When `channel` is `UpdateChannel::Stable`, only considers stable releases.
-+/// For personal rolling releases (`personal-latest`), checks the tag ref
-+/// commit SHA against the current compile-time build ID.
-+/// If no build ID is set (local dev build), does not check for updates.
++/// Reads this fork's latest release and offers it when its tag is not the
++/// version this app was built as. Builds that are not fork releases (no
++/// `+patched.N` in the version) do not check.
  pub async fn check_for_updates() -> Option<UpdateInfo> {
 -    check_for_updates_with_channel(UpdateChannel::Stable).await
-+    check_for_personal_update(current_build_sha()).await
++    check_for_fork_update(release_build_version()).await
  }
  
 -/// Check for updates from GitHub releases with a specific channel
@@ -1603,52 +1576,26 @@ index a95f2230900f..b1cf6529fdf4 100755
 -/// When `channel` is `UpdateChannel::Beta`, includes pre-release versions.
 -/// When `channel` is `UpdateChannel::Stable`, only considers stable releases.
 -pub async fn check_for_updates_with_channel(channel: UpdateChannel) -> Option<UpdateInfo> {
-+/// Win-CodexBar personal builds roll under `personal-latest`, so the channel
-+/// setting is accepted for interface compatibility but both channels check
-+/// the `personal-latest` rolling prerelease.
-+pub async fn check_for_updates_with_channel(_channel: UpdateChannel) -> Option<UpdateInfo> {
-+    check_for_personal_update(current_build_sha()).await
-+}
-+
-+async fn check_for_personal_update(build_sha: Option<&str>) -> Option<UpdateInfo> {
-+    let build_sha = build_sha?;
-     let client = update_client()?;
+-    let client = update_client()?;
 -    let response = client.get(release_url(channel)).send().await.ok()?;
 -    let release = parse_release_response(response, channel).await?;
 -    let remote_version = remote_version_from_tag(&release.tag_name);
-+    check_for_personal_update_at(
-+        &client,
-+        build_sha,
-+        GITHUB_API_URL,
-+        GITHUB_REPO,
-+        PERSONAL_LATEST_TAG,
-+    )
-+    .await
++/// The fork publishes one release line, so the channel setting is accepted
++/// for interface compatibility but both channels check the latest release.
++pub async fn check_for_updates_with_channel(_channel: UpdateChannel) -> Option<UpdateInfo> {
++    check_for_fork_update(release_build_version()).await
 +}
  
 -    if is_newer_version(remote_version, CURRENT_VERSION) {
 -        select_release_target(&release)
 -    } else {
 -        None
-+async fn check_for_personal_update_at(
-+    client: &reqwest::Client,
-+    build_sha: &str,
-+    api_url: &str,
-+    repo: &str,
-+    tag: &str,
-+) -> Option<UpdateInfo> {
-+    let tag_ref_url = format!("{api_url}/repos/{repo}/git/ref/tags/{tag}");
-+    let tag_response = client.get(&tag_ref_url).send().await.ok()?;
-+    if !tag_response.status().is_success() {
-+        tracing::debug!(
-+            "GitHub tag ref API returned status: {}",
-+            tag_response.status()
-+        );
-+        return None;
-     }
--}
-+    let tag_ref: GitHubTagRef = tag_response.json().await.ok()?;
-+    let remote_sha = tag_ref.object.sha.trim();
+-    }
++async fn check_for_fork_update(current_version: Option<&str>) -> Option<UpdateInfo> {
++    let current_version = current_version?;
++    let client = update_client()?;
++    check_for_fork_update_at(&client, current_version, GITHUB_API_URL, GITHUB_REPO).await
+ }
  
 -fn release_url(channel: UpdateChannel) -> String {
 -    match channel {
@@ -1659,32 +1606,35 @@ index a95f2230900f..b1cf6529fdf4 100755
 -                GITHUB_REPO
 -            )
 -        }
-+    if is_same_build_id(build_sha, remote_sha) {
-+        tracing::debug!(
-+            "Current build SHA {build_sha} matches remote {tag} SHA {remote_sha}; up to date"
-+        );
++async fn check_for_fork_update_at(
++    client: &reqwest::Client,
++    current_version: &str,
++    api_url: &str,
++    repo: &str,
++) -> Option<UpdateInfo> {
++    let release_url = format!("{api_url}/repos/{repo}/releases/latest");
++    let response = client.get(&release_url).send().await.ok()?;
++    if !response.status().is_success() {
++        tracing::debug!("GitHub release API returned status: {}", response.status());
 +        return None;
 +    }
-+
-+    let release_url = format!("{api_url}/repos/{repo}/releases/tags/{tag}");
-+    let release_response = client.get(&release_url).send().await.ok()?;
-+    if !release_response.status().is_success() {
-+        tracing::debug!(
-+            "GitHub release API returned status: {}",
-+            release_response.status()
-+        );
-+        return None;
-     }
-+    let release: GitHubRelease = release_response.json().await.ok()?;
++    let release: GitHubRelease = response.json().await.ok()?;
 +    if release.draft {
 +        return None;
 +    }
++    if is_same_release(current_version, &release.tag_name) {
++        tracing::debug!(
++            "Current version {current_version} is the latest release {}; up to date",
++            release.tag_name
++        );
++        return None;
+     }
 +
-+    select_release_target(&release, Some(remote_sha))
++    select_release_target(&release)
  }
  
  fn update_client() -> Option<reqwest::Client> {
-@@ -113,33 +203,7 @@ fn update_client() -> Option<reqwest::Client> {
+@@ -113,32 +156,6 @@ fn update_client() -> Option<reqwest::Client> {
          .ok()
  }
  
@@ -1714,29 +1664,21 @@ index a95f2230900f..b1cf6529fdf4 100755
 -        .unwrap_or(tag_name)
 -}
 -
--fn select_release_target(release: &GitHubRelease) -> Option<UpdateInfo> {
-+fn select_release_target(release: &GitHubRelease, remote_sha: Option<&str>) -> Option<UpdateInfo> {
+ fn select_release_target(release: &GitHubRelease) -> Option<UpdateInfo> {
      let installer = release
          .assets
-         .iter()
-@@ -159,8 +223,15 @@ fn select_release_target(release: &GitHubRelease) -> Option<UpdateInfo> {
-         (release.html_url.clone(), UpdateDelivery::Manual, None)
-     };
+@@ -175,7 +192,9 @@ fn is_installer_asset_name(name: &str) -> bool {
+ }
  
-+    let version = if let Some(sha) = remote_sha.filter(|s| !s.is_empty()) {
-+        let short_sha = sha.chars().take(7).collect::<String>();
-+        format!("{}-{}", release.tag_name, short_sha)
-+    } else {
-+        release.tag_name.clone()
-+    };
-+
-     Some(UpdateInfo {
--        version: release.tag_name.clone(),
-+        version,
-         download_url,
-         expected_sha256,
-         release_url: release.html_url.clone(),
-@@ -183,6 +254,31 @@ fn parse_version_triplet(v: &str) -> (u32, u32, u32) {
+ fn parse_version_triplet(v: &str) -> (u32, u32, u32) {
+-    let parts: Vec<u32> = v.split('.').filter_map(|p| p.parse().ok()).collect();
++    // Ignore pre-release and build metadata: 0.70.0+patched.3 is 0.70.0.
++    let core = v.split(['-', '+']).next().unwrap_or(v);
++    let parts: Vec<u32> = core.split('.').filter_map(|p| p.parse().ok()).collect();
+     (
+         parts.first().copied().unwrap_or(0),
+         parts.get(1).copied().unwrap_or(0),
+@@ -183,6 +202,31 @@ fn parse_version_triplet(v: &str) -> (u32, u32, u32) {
      )
  }
  
@@ -1768,7 +1710,7 @@ index a95f2230900f..b1cf6529fdf4 100755
  fn parse_sha256_digest(digest: &str) -> Option<&str> {
      let (algo, hex) = digest.split_once(':')?;
      if !algo.eq_ignore_ascii_case("sha256") {
-@@ -197,12 +293,10 @@ fn parse_sha256_digest(digest: &str) -> Option<&str> {
+@@ -197,12 +241,10 @@ fn parse_sha256_digest(digest: &str) -> Option<&str> {
      }
  }
  
@@ -1785,7 +1727,7 @@ index a95f2230900f..b1cf6529fdf4 100755
  }
  
  /// Get the download directory for updates
-@@ -225,8 +319,8 @@ pub async fn download_update(
+@@ -225,8 +267,8 @@ pub async fn download_update(
      write_download_response(response, &file_path, &progress_tx).await?;
      verify_download_hash(&file_path, expected_update_sha256(update_info)?).await?;
  
@@ -1796,7 +1738,7 @@ index a95f2230900f..b1cf6529fdf4 100755
  
      Ok(file_path)
  }
-@@ -329,16 +423,14 @@ fn send_download_progress(
+@@ -329,16 +371,14 @@ fn send_download_progress(
          0.0
      };
  
@@ -1815,7 +1757,7 @@ index a95f2230900f..b1cf6529fdf4 100755
          return Err(e);
      }
  
-@@ -388,6 +480,36 @@ fn sha256_file(file_path: &Path) -> Result<String, String> {
+@@ -388,6 +428,36 @@ fn sha256_file(file_path: &Path) -> Result<String, String> {
      Ok(format!("{:x}", hasher.finalize()))
  }
  
@@ -1852,7 +1794,7 @@ index a95f2230900f..b1cf6529fdf4 100755
  /// Apply a downloaded update by spawning the installer and exiting
  ///
  /// This function will:
-@@ -451,32 +573,24 @@ fn windows_update_relaunch_path(current_exe: &Path) -> PathBuf {
+@@ -451,32 +521,24 @@ fn windows_update_relaunch_path(current_exe: &Path) -> PathBuf {
  
  #[cfg(target_os = "windows")]
  fn spawn_windows_installer(installer_path: &Path, relaunch_path: &Path) -> Result<(), String> {
@@ -1897,7 +1839,7 @@ index a95f2230900f..b1cf6529fdf4 100755
  #[cfg(target_os = "windows")]
  struct WindowsInstallerLaunchPlan {
      program: PathBuf,
-@@ -574,25 +688,65 @@ pub(crate) fn windows_powershell_path() -> PathBuf {
+@@ -574,25 +636,66 @@ pub(crate) fn windows_powershell_path() -> PathBuf {
      }
  }
  
@@ -1970,34 +1912,22 @@ index a95f2230900f..b1cf6529fdf4 100755
          let release = GitHubRelease {
              tag_name: "v1.2.6".to_string(),
 -            html_url: "https://github.com/nesszer/Win-CodexBar/releases/tag/v1.2.6".to_string(),
-+            html_url: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/v1.2.6".to_string(),
++            html_url: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/v1.2.6"
++                .to_string(),
              body: None,
              assets: vec![
                  GitHubAsset {
-@@ -613,7 +767,7 @@ mod tests {
-             draft: false,
-         };
- 
--        let update = select_release_target(&release).expect("update target");
-+        let update = select_release_target(&release, None).expect("update target");
- 
-         assert_eq!(
-             update.download_url,
-@@ -627,7 +781,7 @@ mod tests {
+@@ -627,7 +730,8 @@ mod tests {
      fn falls_back_to_manual_release_when_only_portable_exe_exists() {
          let release = GitHubRelease {
              tag_name: "v1.2.6".to_string(),
 -            html_url: "https://github.com/nesszer/Win-CodexBar/releases/tag/v1.2.6".to_string(),
-+            html_url: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/v1.2.6".to_string(),
++            html_url: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/v1.2.6"
++                .to_string(),
              body: None,
              assets: vec![GitHubAsset {
                  name: "codexbar.exe".to_string(),
-@@ -637,15 +791,73 @@ mod tests {
-             draft: false,
-         };
- 
--        let update = select_release_target(&release).expect("update target");
-+        let update = select_release_target(&release, None).expect("update target");
+@@ -641,11 +745,69 @@ mod tests {
  
          assert_eq!(
              update.download_url,
@@ -2068,7 +1998,7 @@ index a95f2230900f..b1cf6529fdf4 100755
      #[test]
      fn verify_installer_hash_accepts_matching_sha256() {
          let temp = tempfile::tempdir().expect("temp dir");
-@@ -704,74 +916,6 @@ mod tests {
+@@ -704,74 +866,6 @@ mod tests {
          assert!(script.contains(r"Start-Process -FilePath 'C:\Program Files\CodexBar\codexbar.exe' -ArgumentList @('menubar')"));
      }
  
@@ -2143,178 +2073,160 @@ index a95f2230900f..b1cf6529fdf4 100755
      #[cfg(target_os = "windows")]
      #[test]
      fn windows_update_relaunch_path_prefers_primary_desktop_exe_from_legacy_alias() {
-@@ -814,4 +958,179 @@ mod tests {
+@@ -814,4 +908,161 @@ mod tests {
              r"'C:\Temp\CodexBar''s Setup.exe'"
          );
      }
 +
 +    #[test]
-+    fn test_is_same_build_id() {
-+        // Exact match
-+        assert!(is_same_build_id(
-+            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3",
-+            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
-+        ));
-+        // Case insensitive
-+        assert!(is_same_build_id(
-+            "1EBB612FD2A15552EE910B4ABD8429D7BC4C14A3",
-+            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
-+        ));
-+        // Short prefix (>=7 chars) vs full SHA
-+        assert!(is_same_build_id(
-+            "1ebb612",
-+            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
-+        ));
-+        assert!(is_same_build_id(
-+            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3",
-+            "1ebb612"
-+        ));
-+        // Different commit SHAs
-+        assert!(!is_same_build_id(
-+            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3",
-+            "5b11cfcb571064e5e46e5d5ea0c4faab986c7157"
-+        ));
-+        assert!(!is_same_build_id("1ebb612", "5b11cfc"));
-+        // Empty or whitespace strings
-+        assert!(!is_same_build_id("", "1ebb612"));
-+        assert!(!is_same_build_id("1ebb612", "   "));
-+        assert!(!is_same_build_id("", ""));
-+        // Short strings under 7 chars that aren't identical
-+        assert!(!is_same_build_id(
-+            "1ebb6",
-+            "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3"
-+        ));
++    fn only_fork_release_versions_check_for_updates() {
++        assert!(is_fork_release_version("0.70.0+patched.3"));
++        assert!(!is_fork_release_version("0.70.0"));
++        assert!(!is_fork_release_version("0.70.0-rc.1"));
++    }
++
++    #[test]
++    fn release_tag_matches_the_build_version() {
++        assert!(is_same_release("0.70.0+patched.3", "v0.70.0+patched.3"));
++        assert!(is_same_release("0.70.0+patched.3", "0.70.0+patched.3"));
++        assert!(!is_same_release("0.70.0+patched.3", "v0.70.0+patched.4"));
++        assert!(!is_same_release("0.70.0+patched.3", "v0.71.0+patched.1"));
++        assert!(!is_same_release("0.70.0+patched.3", "v0.70.0"));
++    }
++
++    #[test]
++    fn version_triplet_ignores_build_metadata() {
++        assert_eq!(parse_version_triplet("0.70.0+patched.3"), (0, 70, 0));
++        assert_eq!(parse_version_triplet("1.2.3-rc.1"), (1, 2, 3));
 +    }
 +
 +    #[tokio::test]
-+    async fn local_dev_build_without_sha_does_not_check_updates() {
-+        assert!(check_for_personal_update(None).await.is_none());
++    async fn local_dev_build_does_not_check_updates() {
++        assert!(check_for_fork_update(None).await.is_none());
++    }
++
++    fn latest_release_body(tag: &str) -> String {
++        format!(
++            r#"{{
++                "tag_name":"{tag}",
++                "html_url":"https://example.test/release",
++                "body":"release notes",
++                "assets":[{{
++                    "name":"CodexBar-Setup.exe",
++                    "browser_download_url":"https://example.test/CodexBar-Setup.exe",
++                    "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                }}],
++                "draft":false,
++                "prerelease":false
++            }}"#
++        )
 +    }
 +
 +    #[tokio::test]
-+    async fn different_personal_tag_commit_fetches_the_rolling_release() {
++    async fn a_different_latest_release_is_offered() {
 +        let mut server = mockito::Server::new_async().await;
-+        let tag_ref = server
-+            .mock("GET", "/repos/owner/repo/git/ref/tags/personal-latest")
++        let latest = server
++            .mock("GET", "/repos/owner/repo/releases/latest")
 +            .with_status(200)
 +            .with_header("content-type", "application/json")
-+            .with_body(
-+                r#"{
-+                    "ref":"refs/tags/personal-latest",
-+                    "object":{
-+                        "sha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-+                        "type":"commit"
-+                    }
-+                }"#,
-+            )
-+            .create_async()
-+            .await;
-+        let release = server
-+            .mock("GET", "/repos/owner/repo/releases/tags/personal-latest")
-+            .with_status(200)
-+            .with_header("content-type", "application/json")
-+            .with_body(
-+                r#"{
-+                    "tag_name":"personal-latest",
-+                    "html_url":"https://example.test/release",
-+                    "body":"rolling build",
-+                    "assets":[{
-+                        "name":"CodexBar-0.55.0-Setup.exe",
-+                        "browser_download_url":"https://example.test/setup.exe",
-+                        "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-+                    }],
-+                    "draft":false,
-+                    "prerelease":true
-+                }"#,
-+            )
++            .with_body(latest_release_body("v0.70.0+patched.4"))
 +            .create_async()
 +            .await;
 +
-+        let update = check_for_personal_update_at(
++        let update = check_for_fork_update_at(
 +            &reqwest::Client::new(),
-+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++            "0.70.0+patched.3",
 +            &server.url(),
 +            "owner/repo",
-+            "personal-latest",
 +        )
 +        .await
-+        .expect("different build should update");
++        .expect("a newer release should update");
 +
-+        assert_eq!(update.version, "personal-latest-bbbbbbb");
-+        assert_eq!(update.download_url, "https://example.test/setup.exe");
-+        tag_ref.assert_async().await;
-+        release.assert_async().await;
++        assert_eq!(update.version, "v0.70.0+patched.4");
++        assert_eq!(
++            update.download_url,
++            "https://example.test/CodexBar-Setup.exe"
++        );
++        assert!(update.supports_auto_download());
++        latest.assert_async().await;
 +    }
 +
 +    #[tokio::test]
-+    async fn matching_personal_tag_commit_skips_the_rolling_release() {
++    async fn the_installed_latest_release_is_up_to_date() {
 +        let mut server = mockito::Server::new_async().await;
-+        let sha = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-+        let tag_ref = server
-+            .mock("GET", "/repos/owner/repo/git/ref/tags/personal-latest")
++        let latest = server
++            .mock("GET", "/repos/owner/repo/releases/latest")
 +            .with_status(200)
 +            .with_header("content-type", "application/json")
-+            .with_body(format!(
-+                r#"{{
-+                    "ref":"refs/tags/personal-latest",
-+                    "object":{{
-+                        "sha":"{sha}",
-+                        "type":"commit"
-+                    }}
-+                }}"#
-+            ))
-+            .create_async()
-+            .await;
-+        let release = server
-+            .mock("GET", "/repos/owner/repo/releases/tags/personal-latest")
-+            .with_status(200)
-+            .expect(0)
++            .with_body(latest_release_body("v0.70.0+patched.3"))
 +            .create_async()
 +            .await;
 +
-+        let update = check_for_personal_update_at(
++        let update = check_for_fork_update_at(
 +            &reqwest::Client::new(),
-+            sha,
++            "0.70.0+patched.3",
 +            &server.url(),
 +            "owner/repo",
-+            "personal-latest",
 +        )
 +        .await;
 +
 +        assert!(update.is_none());
-+        tag_ref.assert_async().await;
-+        release.assert_async().await;
++        latest.assert_async().await;
++    }
++
++    #[tokio::test]
++    async fn a_missing_latest_release_offers_nothing() {
++        let mut server = mockito::Server::new_async().await;
++        let latest = server
++            .mock("GET", "/repos/owner/repo/releases/latest")
++            .with_status(404)
++            .create_async()
++            .await;
++
++        let update = check_for_fork_update_at(
++            &reqwest::Client::new(),
++            "0.70.0+patched.3",
++            &server.url(),
++            "owner/repo",
++        )
++        .await;
++
++        assert!(update.is_none());
++        latest.assert_async().await;
 +    }
 +
 +    #[test]
-+    fn personal_latest_non_semver_target_selection() {
++    fn release_target_uses_the_installer_and_its_digest() {
++        let base =
++            "https://github.com/junglesub/Win-CodexBar-patched/releases/download/v0.70.0+patched.3";
 +        let release = GitHubRelease {
-+            tag_name: "personal-latest".to_string(),
-+            html_url: "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/personal-latest".to_string(),
-+            body: Some("Automated build of personal branch".to_string()),
++            tag_name: "v0.70.0+patched.3".to_string(),
++            html_url:
++                "https://github.com/junglesub/Win-CodexBar-patched/releases/tag/v0.70.0+patched.3"
++                    .to_string(),
++            body: Some("Fork release".to_string()),
 +            assets: vec![
 +                GitHubAsset {
-+                    name: "CodexBar-0.55.0-Setup.exe".to_string(),
-+                    browser_download_url: "https://github.com/junglesub/Win-CodexBar-patched/releases/download/personal-latest/CodexBar-0.55.0-Setup.exe".to_string(),
-+                    digest: Some("sha256:1c87abba6f0c71c32ebb39fc51f2dc2d921c23e5a8f70a6ba8f9e19fbc72eba6".to_string()),
++                    name: "CodexBar-Setup.exe".to_string(),
++                    browser_download_url: format!("{base}/CodexBar-Setup.exe"),
++                    digest: Some(
++                        "sha256:1c87abba6f0c71c32ebb39fc51f2dc2d921c23e5a8f70a6ba8f9e19fbc72eba6"
++                            .to_string(),
++                    ),
 +                },
 +                GitHubAsset {
-+                    name: "CodexBar-0.55.0-portable.exe".to_string(),
-+                    browser_download_url: "https://github.com/junglesub/Win-CodexBar-patched/releases/download/personal-latest/CodexBar-0.55.0-portable.exe".to_string(),
++                    name: "CodexBar-portable.exe".to_string(),
++                    browser_download_url: format!("{base}/CodexBar-portable.exe"),
 +                    digest: None,
 +                },
 +            ],
 +            draft: false,
 +        };
 +
-+        let remote_sha = "1ebb612fd2a15552ee910b4abd8429d7bc4c14a3";
-+        let update = select_release_target(&release, Some(remote_sha)).expect("update info");
++        let update = select_release_target(&release).expect("update info");
 +
-+        assert_eq!(update.version, "personal-latest-1ebb612");
-+        assert_eq!(
-+            update.download_url,
-+            "https://github.com/junglesub/Win-CodexBar-patched/releases/download/personal-latest/CodexBar-0.55.0-Setup.exe"
-+        );
++        assert_eq!(update.version, "v0.70.0+patched.3");
++        assert_eq!(update.download_url, format!("{base}/CodexBar-Setup.exe"));
 +        assert_eq!(
 +            update.expected_sha256,
 +            Some("1c87abba6f0c71c32ebb39fc51f2dc2d921c23e5a8f70a6ba8f9e19fbc72eba6".to_string())

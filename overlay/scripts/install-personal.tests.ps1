@@ -47,6 +47,17 @@ $selected = Select-PersonalReleaseAssets -Release $release
 Assert-Equal $selected.InstallerAsset.name $installerName 'selects the one Setup asset'
 Assert-Equal $selected.ChecksumAsset.name "$installerName.sha256" 'selects the exact installer checksum sidecar'
 
+$fixedInstaller = [pscustomobject]@{
+    name                 = 'CodexBar-Setup.exe'
+    browser_download_url = 'https://example.test/CodexBar-Setup.exe'
+}
+$fixedChecksum = [pscustomobject]@{
+    name                 = 'CodexBar-Setup.exe.sha256'
+    browser_download_url = 'https://example.test/CodexBar-Setup.exe.sha256'
+}
+$fixedSelected = Select-PersonalReleaseAssets -Release ([pscustomobject]@{ assets = @($fixedInstaller, $fixedChecksum) })
+Assert-Equal $fixedSelected.InstallerAsset.name 'CodexBar-Setup.exe' 'selects the fixed-name Setup asset of a versioned release'
+
 Assert-Throws {
     Select-PersonalReleaseAssets -Release ([pscustomobject]@{ assets = @($checksumAsset) })
 } 'missing Setup asset is rejected'

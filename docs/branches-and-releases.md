@@ -17,8 +17,9 @@ Tags:
 
 | Tag | What it points at |
 | --- | --- |
-| `personal-latest` | The commit of the build that installed apps update to. Moves on each release. |
-| `fork-build/<upstream>-<main>` | Every fork tree that was built, so each release's full source stays reachable. |
+| `vX.Y.Z+patched.N` | A published release: upstream app version `X.Y.Z`, `N`th release of it. Points at the built tree, version stamp included. |
+| `fork-build/<upstream>-<main>-patched.N` | Every fork tree that was built, published or not, so the build job can check it out. |
+| `personal-latest` | Legacy rolling prerelease. Still moved to each release so apps installed before versioned releases update; stop with `LEGACY_ROLLING_TAG: ""` in `fork-release.yml`, then delete it. |
 
 Retired branches: `personal` stays as it is (frozen, never merged into again)
 because existing one-line installs fetch `scripts/install-personal.ps1` from
@@ -127,20 +128,37 @@ script, personal docs) belong in `overlay/` instead of a patch.
 ## Releases
 
 `.github/workflows/fork-release.yml` runs when `patches/`, `overlay/`,
-`fork/` or `scripts/apply-fork.sh` change on `main` (a merged bump or patch
-PR), or on dispatch.
+`fork/`, `scripts/apply-fork.sh` or `scripts/stamp-version.sh` change on
+`main` (a merged bump or patch PR), or on dispatch.
 
-1. It builds the fork tree and pushes it as tag `fork-build/<upstream>-<main>`.
-2. It compiles that commit on Windows with `CODEXBAR_BUILD_SHA` set to it.
-3. It uploads the installer and portable app to the `personal-latest`
-   release, then moves the `personal-latest` tag to the tree commit.
+1. It builds the fork tree, then `scripts/stamp-version.sh` commits the
+   version onto it: upstream's app version plus `+patched.N`, where `N` is one
+   above the highest `vX.Y.Z+patched.N` tag of that upstream version
+   (`0.70.0+patched.1`, `0.70.0+patched.2`, ...; a new upstream version starts
+   at 1 again). The version goes into both `Cargo.toml` files, `Cargo.lock`,
+   `tauri.conf.json` and `package.json`, so About, `codexbar --version`, the
+   installer and Windows' app list all show it. The tree is pushed as tag
+   `fork-build/<upstream>-<main>-patched.N`.
+2. It compiles that commit on Windows and names the files
+   `CodexBar-Setup.exe` and `CodexBar-portable.exe` (each with a `.sha256`),
+   so `releases/latest/download/CodexBar-Setup.exe` always works.
+3. It tags the commit `vX.Y.Z+patched.N` and publishes the release as latest.
+   The notes list the upstream commit, the merged PR's description and the
+   patches. The job then checks that `releases/latest` is the new release.
 
-Installed apps compare the SHA compiled into them with the commit
-`personal-latest` points at (`rust/src/updater.rs`, patch 9001). Any
-difference offers the update, so the tag must only move after the matching
-assets are up, and the app must carry the tree commit, not the `main` commit.
-The workflow does both. The app version stays upstream's (`0.70.0` today);
-that is how personal builds always worked.
+Installed apps read `releases/latest` (`rust/src/updater.rs`, patch 9001) and
+offer it when its tag is not the version they were built as. Builds without
+`+patched.N` in their version (local and dev builds) do not check. Marking an
+older release as latest on GitHub rolls installed apps back to it.
+
+Tags and releases are created with `GITHUB_TOKEN`, which starts no workflows:
+the tree holds upstream's `release.yml`, which runs on `v*.*.*` tags.
+
+Transition from `personal-latest`: apps installed before versioned releases
+compare their build SHA with the `personal-latest` tag. Publishing still
+uploads the same files there and moves that tag, so those apps update once
+and then follow `releases/latest`. When every install has updated, set
+`LEGACY_ROLLING_TAG: ""` and delete the `personal-latest` release and tag.
 
 Publishing needs the repository variable `FORK_RELEASE_ENABLED=true`. Without
 it, and when dispatched with `publish` off, the build is kept as the workflow
