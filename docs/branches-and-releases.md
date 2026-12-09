@@ -68,10 +68,19 @@ Rules for the fix:
 - Upstream deleted or moved something the patch only touched (a test it
   called low-value, a renamed script): follow upstream and drop that part of
   the patch.
-- A file the fork replaces whole (for example `CONTEXT.md` in 9002): take the
+- A file the fork replaces whole (for example `README.md` in 9001): take the
   patch side.
 - Docs: upstream's text plus the fork's own lines; fork-only notes live in a
   "This fork" section.
+
+Where docs go:
+
+- How the fork is kept (branches, bumps, releases, CI): this branch's
+  `docs/`, never a patch. Upstream's CI and release docs stay upstream's.
+- What a fork feature does (settings keys, provider behavior): the feature's
+  own patch, next to its code, so it is sent upstream or dropped with it.
+- What a user of the built source must know (README, clone and update
+  instructions, privacy, the AGENTS "This fork" note): patch 9001.
 - When the resolution leaves the patch empty, `--continue` drops it; delete
   the patch file (export does it).
 
