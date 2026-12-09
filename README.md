@@ -21,6 +21,7 @@ Current upstream base: see `fork/upstream-base`.
 | `.github/workflows/` | `upstream-bump.yml` (daily bump PR), `fork-check.yml` (PR tests), `fork-release.yml` (build and publish `personal-latest`). |
 | `docs/branches-and-releases.md` | Branches, the bump PR, resolving conflicts, editing patches, releases, settings, renaming. **Start here.** |
 | `tools/` | How the 01NN/9NNN patches were first cut from `personal` (`split_delta.py`, `build_stack.sh`, commit messages). |
+| `LICENSE` | MIT license and copyright notice, the same as upstream's. |
 | `docs/pilot-report-2026-12-08.md` | Why this layout was chosen and what the first sync found. |
 
 ## Patches
@@ -80,3 +81,9 @@ Four tests fail on Linux on plain upstream too and are not fork problems:
 
 Windows-only checks (the 0002 test, CUA proof for UI patches, the installer)
 need a Windows run.
+
+## License
+
+MIT, as upstream: see [`LICENSE`](LICENSE), copied from the upstream base.
+The patches change upstream code, so they carry upstream's license and
+copyright notice. The built tree keeps upstream's own `LICENSE` file.
